@@ -18,6 +18,7 @@ The home screen groups jobs into **Due now** (overdue or due today), **Coming up
 - **Snooze** (or **Change date** if it isn't due yet): push it to tomorrow, 3 days, a week, 2 weeks or a date you choose.
 - See its **history**, remove an entry logged by mistake, and read a short **tip** (built-in jobs only).
 - **Edit** the name, icon, repeat interval, notes (filter size, model number) and a reorder link, or **delete** the job (with undo).
+- **Calendar**: download this job as a repeating calendar event with an alert.
 
 ### Scheduling rules
 
@@ -26,18 +27,15 @@ The home screen groups jobs into **Due now** (overdue or due today), **Coming up
 - Logging an *older* completion never moves a snoozed date.
 - A job with no history and no chosen date is due today.
 
-## Coming from the previous version
+## Calendar reminders
 
-The new app is served from the same address. On a device that used the old app, the first screen shows **"Found N tasks from the previous version"**. Choose **Review** and then **Bring over** to import your maintenance routines with their history, notes, part details and reorder links.
+**Menu → Add to calendar** turns jobs into repeating all-day events in your phone's or computer's calendar. Each event starts on the job's next due date and has an alert at **9 AM on the day** or **6 PM the day before**. You get reminders even when the app is closed. Each job's details also have a **Calendar** button for adding just that one.
 
-- The old data is **only read, never changed or deleted**. Projects, equipment, photos and receipts aren't in version 2 yet. They stay saved on the device, and **Menu → Download old app data** saves a complete copy as a file.
-- Old JSON backups (versions 1–3) can be imported through **Menu → Restore from a file**.
-- Routines tracked only by hours or miles aren't supported yet. The import screen lists any it skipped.
-- Optional household sync from the old app isn't part of version 2 yet (see the [roadmap](ROADMAP.md)).
+It's a snapshot. Your calendar doesn't know when you mark a job done in the app, so if you do one late its calendar dates stay where they were. Add it again after a big change. Google Calendar ignores alerts in imported files and uses its own default notifications.
 
 ## Your data
 
-- Everything is stored **on this device only**, in the browser's IndexedDB. Nothing is sent anywhere, and there's no account or tracking.
+- Everything is stored **on this device only**, in the browser's IndexedDB. Nothing is sent anywhere, and there's no account or tracking. Version 2 doesn't read the original app's data.
 - Use **Menu → Back up to a file** now and then, and before switching phones. **Restore from a file** replaces this device's tasks after asking you to confirm, and can be undone right after.
 - **iPhone:** add the app to your Home Screen (Share → Add to Home Screen). Safari may clear stored data for websites you haven't visited recently. Home Screen apps are counted separately, so their data stays as long as you keep using them. The app shows a dismissible tip about this.
 - The app works offline once it has loaded.
@@ -59,10 +57,10 @@ The GitHub Actions workflow (`.github/workflows/verify-deploy.yml`) runs the tes
 
 | Path | What's there |
 | --- | --- |
-| `src/lib/` | Pure, tested logic: dates (`dates.ts`), tasks and validation (`model.ts`), scheduling and labels (`schedule.ts`), built-in suggestions (`starters.ts`), import from the old app (`legacy.ts`), backup files (`backup.ts`), save queue (`saver.ts`) |
-| `src/components/` | UI: task row, task details, add/edit form, suggestions picker, menu, import sheet, modal sheet, toast |
+| `src/lib/` | Pure, tested logic: dates (`dates.ts`), tasks and validation (`model.ts`), scheduling and labels (`schedule.ts`), built-in suggestions (`starters.ts`), calendar export (`calendar.ts`), backup files (`backup.ts`), save queue (`saver.ts`) |
+| `src/components/` | UI: task row, task details, add/edit form, suggestions picker, calendar sheet, menu, modal sheet, toast |
 | `src/App.tsx` | App state, actions and screen layout |
-| `src/storage.ts` | IndexedDB persistence and read-only access to the old app's database |
+| `src/storage.ts` | IndexedDB persistence, preferences and file downloads |
 | `public/sw.js` | Offline support, limited to this app's own caches and URL scope |
 | `tests/` | Unit tests (`node --test`) |
 | `supabase/` | Schema used by the previous version's optional sync (still deployed, not used by version 2) |

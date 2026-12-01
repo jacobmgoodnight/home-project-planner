@@ -1,18 +1,10 @@
-/**
- * Browser persistence. The rebuilt app keeps its data in its own IndexedDB database and
- * only ever *reads* the original app's database, so switching versions can't damage it.
- */
+/** Browser persistence: one document in this app's own IndexedDB database. */
 import { parseData } from './lib/model.ts';
 import type { HomeData } from './lib/model.ts';
 
 const DB_NAME = 'home-project-planner-v2';
 const STORE = 'app';
 const KEY = 'data';
-
-/** Written by the original app (snapshot versions 1–3). Read-only from here. */
-const LEGACY_DB_NAME = 'home-project-planner-v1';
-const LEGACY_STORE = 'snapshots';
-const LEGACY_KEY = 'main';
 
 let connection: Promise<IDBDatabase> | null = null;
 
@@ -81,64 +73,6 @@ export async function saveData(data: HomeData): Promise<void> {
   await run('readwrite', (store) => store.put(data, KEY));
 }
 
-/** Opens a database only if it already exists — never creates an empty one. */
-function openExisting(name: string): Promise<IDBDatabase | null> {
-  return new Promise((resolve) => {
-    let request: IDBOpenDBRequest;
-    try {
-      request = indexedDB.open(name);
-    } catch {
-      resolve(null);
-      return;
-    }
-    let creating = false;
-    request.onupgradeneeded = () => {
-      creating = true;
-      request.transaction?.abort();
-    };
-    request.onsuccess = () => {
-      if (creating) {
-        request.result.close();
-        resolve(null);
-      } else resolve(request.result);
-    };
-    request.onerror = (event) => {
-      event.preventDefault();
-      resolve(null);
-    };
-    request.onblocked = () => resolve(null);
-  });
-}
-
-/** The original app's saved snapshot on this device, if there is one. */
-export async function readLegacySnapshot(): Promise<unknown> {
-  if (typeof indexedDB === 'undefined') return null;
-  if (typeof indexedDB.databases === 'function') {
-    try {
-      const databases = await indexedDB.databases();
-      if (!databases.some((db) => db.name === LEGACY_DB_NAME)) return null;
-    } catch {
-      // Fall through to the non-creating open below.
-    }
-  }
-  const db = await openExisting(LEGACY_DB_NAME);
-  if (!db) return null;
-  try {
-    if (!db.objectStoreNames.contains(LEGACY_STORE)) return null;
-    return await new Promise<unknown>((resolve, reject) => {
-      const tx = db.transaction(LEGACY_STORE, 'readonly');
-      const request = tx.objectStore(LEGACY_STORE).get(LEGACY_KEY);
-      tx.oncomplete = () => resolve(request.result ?? null);
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
-    });
-  } catch {
-    return null;
-  } finally {
-    db.close();
-  }
-}
-
 /** Small per-device preferences (never task data). Namespaced because the origin is shared. */
 const PREF_PREFIX = 'home-project-planner:';
 
@@ -158,8 +92,8 @@ export function writePref(name: string, value: string): void {
   }
 }
 
-export function downloadFile(fileName: string, contents: string): void {
-  const blob = new Blob([contents], { type: 'application/json' });
+export function downloadFile(fileName: string, contents: string, type = 'application/json'): void {
+  const blob = new Blob([contents], { type });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;

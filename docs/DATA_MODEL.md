@@ -55,22 +55,17 @@ Dates are local calendar dates, and arithmetic runs on whole UTC days, so time z
 
 `model.ts#parseData` checks every field and limit above, plus unique task IDs and unique completion IDs within a task. Unknown fields are dropped. A file with any invalid task is rejected as a whole, so a damaged backup can't partly replace good data. A file whose version is newer than 4 gets a "made by a newer version" message.
 
-## Importing from the original app (versions 1–3)
+## Calendar export
 
-`legacy.ts#convertLegacy` reads the original app's snapshot. That's either the `home-project-planner-v1` database (`snapshots` store, `main` key) on the same device, or an old JSON backup.
+**Add to calendar** writes an iCalendar (`.ics`) file. It isn't stored. Each task becomes:
 
-| Original field | Becomes |
+| Property | Value |
 | --- | --- |
-| `title` (or `asset`) | `name` |
-| `intervalMonths` | months, or years when divisible by 12 |
-| `intervalDays` | weeks when divisible by 7, otherwise days (years when divisible by 365) |
-| `entries[]` | `history[]`, same IDs; cost and meter reading go into the note |
-| `firstDueDate` (only when there's no history) | `dueDate`; with neither, due on the import date |
-| `notes`, `asset`, `modelNumber`, linked equipment make/model, `supplies[]` | `notes` |
-| first `supplies[].url` | `link` |
-| `templateKey` | `starterId` (where a built-in suggestion matches) and the icon |
+| `UID` | `<task id>@home-project-planner` |
+| `DTSTART` / `DTEND` | all-day, on the next due date (today if overdue) |
+| `RRULE` | `FREQ=DAILY/WEEKLY/MONTHLY/YEARLY` plus `INTERVAL`; `BYMONTHDAY=-1` when a monthly or yearly job falls on the last day of a month past the 28th |
+| `SUMMARY` | icon and name |
+| `DESCRIPTION` | frequency, notes, link and a link back to the app |
+| `VALARM` | 9 AM on the day (`PT9H`), 6 PM the day before (`-PT6H`), or none |
 
-- Routines tracked only by hours or miles are skipped, and the import screen lists them.
-- Projects, equipment, photos, receipts and serial numbers aren't imported. Snapshots marked `demo: true` (the old sample workspace) are ignored.
-- Routines whose ID is already present are skipped, so importing twice is harmless.
-- The original database is only ever read.
+The chosen alert time is remembered per device in `localStorage` (`home-project-planner:calendar-reminder`).

@@ -7,7 +7,7 @@ Version 2 (December 2026) replaced the original multi-tab planner with a focused
 - **One screen, one main action.** The home screen lists recurring jobs grouped into *Due now / Coming up / Later*, each with a one-tap done button. Add features as sheets reached from a job or the ⋯ menu. Don't add tabs, dashboards or extra navigation without a clear need.
 - **Few words.** Keep labels short and plain. No disclaimers or explanations in the main UI. Put caveats in the README.
 - **Nothing is created for the user without an action.** Suggested tasks appear only in the picker. *Replace HVAC air filter (monthly)* and *Replace fridge water filter (every 4 months)* are pre-checked on first run at the owner's request, but nothing is added until the user confirms. Never invent completions. "Not sure" means *due today*, not a made-up past date.
-- **Every change is undoable or confirmed.** Done, snooze, edits, deletes, history removal, restores and imports all show an Undo message. Delete asks first, and restoring a backup confirms before replacing tasks.
+- **Every change is undoable or confirmed.** Done, snooze, edits, deletes, history removal and restores all show an Undo message. Delete asks first, and restoring a backup confirms before replacing tasks.
 
 ## Data and persistence
 
@@ -16,8 +16,14 @@ Version 2 (December 2026) replaced the original multi-tab planner with a focused
 - If you change the stored shape, bump `DATA_VERSION`, add a migration from the previous version and tests, and update `docs/DATA_MODEL.md` and `CHANGELOG.md`.
 - If IndexedDB is unavailable (e.g. some private-browsing modes), the app still runs, keeping data in memory, and shows a permanent warning that changes won't be kept.
 - `src/lib/saver.ts` serializes whole-document saves. Only the newest document counts as saved. Failures show a *Try again* banner, and closing the tab with unsaved changes triggers the browser's warning.
-- **The original app's database (`home-project-planner-v1`, store `snapshots`, key `main`) is read-only.** Never write to it or delete it, and never create it. `storage.ts#readLegacySnapshot` checks `indexedDB.databases()` first and aborts the upgrade transaction if the database doesn't exist. Importing old data (`src/lib/legacy.ts`) only adds tasks whose IDs aren't already present.
+- Version 2 deliberately doesn't import the original app's data. The owner decided v1 data doesn't need carrying over. Leave the old `home-project-planner-v1` database alone: don't write to it or delete it.
 - Keep `src/lib/` free of DOM APIs and use only erasable TypeScript syntax (enforced by `erasableSyntaxOnly`), so Node can run the tests directly.
+
+## Calendar export
+
+- `src/lib/calendar.ts` writes RFC 5545 `.ics` files: one all-day `VEVENT` per task, starting on its next due date (today if overdue), with an `RRULE` matching the interval and an optional `VALARM`. Lines end in CRLF and are folded at 75 octets.
+- `UID` is `<task id>@home-project-planner`, so exporting a job again refers to the same event.
+- It's a one-time snapshot, not a subscription, and the UI says so. Don't promise that calendar dates follow completions. A live feed would need a server.
 
 ## Shared GitHub Pages origin
 
@@ -34,6 +40,6 @@ Version 2 (December 2026) replaced the original multi-tab planner with a focused
 ## Verification
 
 - `npm run check` runs the unit tests (`node --test`), the TypeScript check and the production build. CI runs the same steps and deploys `main` to GitHub Pages. Check that both the `verify` and `deploy` jobs pass for the latest `main` commit.
-- Test UI changes in a real browser at 320px, 390px and desktop widths, in light and dark mode. Check that the first-run picker, done/undo, the details sheet, backup/restore and the old-data import still work.
+- Test UI changes in a real browser at 320px, 390px and desktop widths, in light and dark mode. Check that the first-run picker, done/undo, the details sheet, calendar export and backup/restore still work.
 - `docs/QA.md` lists what has been checked automatically and what still needs a real phone. Don't mark device checks as done without actually doing them.
 - Keep `README.md`, `ROADMAP.md`, `CHANGELOG.md`, `docs/DATA_MODEL.md` and `docs/QA.md` current with each release.

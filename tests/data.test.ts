@@ -59,7 +59,7 @@ test('classifyDataFile explains what is wrong', () => {
   const newer = classifyDataFile({ app: APP_ID, version: DATA_VERSION + 1, tasks: [] });
   assert.equal(newer.kind, 'invalid');
   if (newer.kind === 'invalid') assert.match(newer.reason, /newer version/);
-  assert.equal(classifyDataFile({ version: 3, demo: false, projects: [], maintenance: [], equipment: [] }).kind, 'legacy');
+  assert.equal(classifyDataFile({ version: 3, demo: false, projects: [], maintenance: [], equipment: [] }).kind, 'invalid');
 });
 
 test('normalizeLink accepts bare domains and rejects other schemes', () => {

@@ -18,6 +18,7 @@ interface TaskDetailsProps {
   onReschedule(date: string | null): void;
   onRemoveEntry(id: string): void;
   onEdit(): void;
+  onAddToCalendar(): void;
   onDelete(): void;
 }
 
@@ -25,7 +26,7 @@ type Panel = 'none' | 'log' | 'reschedule' | 'delete';
 
 const HISTORY_PREVIEW = 6;
 
-export function TaskDetails({ view, today, onClose, onDone, onUndoToday, onReschedule, onRemoveEntry, onEdit, onDelete }: TaskDetailsProps) {
+export function TaskDetails({ view, today, onClose, onDone, onUndoToday, onReschedule, onRemoveEntry, onEdit, onAddToCalendar, onDelete }: TaskDetailsProps) {
   const { task, due, days, last } = view;
   const [panel, setPanel] = useState<Panel>('none');
   const [logDate, setLogDate] = useState(() => addDays(today, -1));
@@ -202,6 +203,9 @@ export function TaskDetails({ view, today, onClose, onDone, onUndoToday, onResch
       <div className="details-footer">
         <button type="button" className="button ghost" onClick={onEdit}>
           <EditIcon /> Edit
+        </button>
+        <button type="button" className="button ghost" onClick={onAddToCalendar}>
+          <CalendarIcon /> Calendar
         </button>
         <button type="button" className="button ghost danger" aria-expanded={panel === 'delete'} onClick={() => togglePanel('delete')}>
           <TrashIcon /> Delete

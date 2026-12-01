@@ -1,4 +1,3 @@
-import { isLegacySnapshot } from './legacy.ts';
 import { APP_ID, DATA_VERSION, isObject, parseData } from './model.ts';
 import type { HomeData } from './model.ts';
 
@@ -6,10 +5,9 @@ export const MAX_BACKUP_BYTES = 60 * 1024 * 1024;
 
 export type DataFile =
   | { kind: 'backup'; data: HomeData }
-  | { kind: 'legacy'; snapshot: Record<string, unknown> }
   | { kind: 'invalid'; reason: string };
 
-/** Works out what a parsed JSON file is: a backup from this app, data from the original app, or neither. */
+/** Works out whether a parsed JSON file is a usable backup from this app. */
 export function classifyDataFile(raw: unknown): DataFile {
   if (isObject(raw) && raw.app === APP_ID) {
     if (typeof raw.version === 'number' && raw.version > DATA_VERSION) {
@@ -18,7 +16,6 @@ export function classifyDataFile(raw: unknown): DataFile {
     const data = parseData(raw);
     return data ? { kind: 'backup', data } : { kind: 'invalid', reason: 'This backup file is damaged or incomplete, so nothing was changed.' };
   }
-  if (isLegacySnapshot(raw)) return { kind: 'legacy', snapshot: raw };
   return { kind: 'invalid', reason: 'This file isn’t a Home Project Planner backup.' };
 }
 

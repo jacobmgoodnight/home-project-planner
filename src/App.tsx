@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { MAX_BACKUP_BYTES, backupFileName, backupJson, parseDataFileText } from './lib/backup.ts';
 import { formatDate, formatLongDate } from './lib/dates.ts';
-import { convertLegacy, isLegacySnapshot } from './lib/legacy.ts';
+import { calendarFile, calendarFileName } from './lib/calendar.ts';
+import type { ReminderTime } from './lib/calendar.ts';
 import { completeTask, createTask, emptyData, removeCompletion, setDueDate, sortedHistory, updateTask } from './lib/model.ts';
 import type { HomeData, Task } from './lib/model.ts';
 import { createSaver } from './lib/saver.ts';
@@ -10,9 +11,9 @@ import type { SaveStatus } from './lib/saver.ts';
 import { dueLabel, groupTasks, untilLabel, viewTask } from './lib/schedule.ts';
 import type { TaskView } from './lib/schedule.ts';
 import { isIosBrowser, useInstallPrompt, useToday } from './hooks.ts';
-import { downloadFile, loadData, readLegacySnapshot, readPref, saveData, writePref } from './storage.ts';
-import { CloseIcon, ImportIcon, MoreIcon, PlusIcon, SparkIcon } from './components/Icons.tsx';
-import { LegacyImport } from './components/LegacyImport.tsx';
+import { downloadFile, loadData, readPref, saveData, writePref } from './storage.ts';
+import { CalendarSheet } from './components/CalendarSheet.tsx';
+import { CloseIcon, MoreIcon, PlusIcon, SparkIcon } from './components/Icons.tsx';
 import { MenuSheet } from './components/MenuSheet.tsx';
 import { Sheet } from './components/Sheet.tsx';
 import { StarterPicker } from './components/StarterPicker.tsx';
@@ -31,7 +32,7 @@ type SheetState =
   | { kind: 'edit'; id: string }
   | { kind: 'suggestions' }
   | { kind: 'menu' }
-  | { kind: 'legacy'; source: 'device' | 'file'; snapshot: Record<string, unknown> }
+  | { kind: 'calendar' }
   | { kind: 'restore'; data: HomeData }
   | null;
 
@@ -42,11 +43,14 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [data, setData] = useState<HomeData>(emptyData);
   const dataRef = useRef(data);
-  const [legacySnapshot, setLegacySnapshot] = useState<Record<string, unknown> | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>({ kind: 'idle' });
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [sheet, setSheet] = useState<SheetState>(null);
   const [installTipHidden, setInstallTipHidden] = useState(() => readPref('install-tip-dismissed') === '1');
+  const [reminder, setReminder] = useState<ReminderTime>(() => {
+    const saved = readPref('calendar-reminder');
+    return saved === 'evening-before' || saved === 'none' ? saved : 'morning';
+  });
   const install = useInstallPrompt();
   const fileInput = useRef<HTMLInputElement>(null);
   /** False when the browser blocks storage (e.g. some private modes): the app still works, unsaved. */
@@ -80,12 +84,6 @@ export default function App() {
         }
         return;
       }
-      try {
-        const legacy = await readLegacySnapshot();
-        if (!cancelled && isLegacySnapshot(legacy) && legacy.demo !== true) setLegacySnapshot(legacy);
-      } catch {
-        // The previous version's data is optional.
-      }
     })();
     return () => {
       cancelled = true;
@@ -114,11 +112,6 @@ export default function App() {
       // Badges are a nice-to-have on installed apps.
     }
   }, [dueCount]);
-
-  const legacyConversion = useMemo(
-    () => (legacySnapshot ? convertLegacy(legacySnapshot, data.tasks, today) : null),
-    [legacySnapshot, data.tasks, today],
-  );
 
   const dismissToast = useCallback(() => setToast(null), []);
   const notify = useCallback((text: string, tone: ToastMessage['tone'] = 'info') => setToast({ id: Date.now(), text, tone }), []);
@@ -225,15 +218,17 @@ export default function App() {
     setSheet(null);
   }
 
-  function downloadLegacy() {
-    if (!legacySnapshot) return;
-    downloadFile(`home-project-planner-old-data-${today}.json`, JSON.stringify(legacySnapshot, null, 2));
-    notify('Old app data saved to your downloads');
+  function changeReminder(value: ReminderTime) {
+    setReminder(value);
+    writePref('calendar-reminder', value);
   }
 
-  function importLegacy(snapshot: Record<string, unknown>) {
-    const conversion = convertLegacy(snapshot, dataRef.current.tasks, today);
-    addTasks(conversion.tasks, `Brought over ${plural(conversion.tasks.length, 'task', 'tasks')}`);
+  function exportCalendar(tasks: Task[]) {
+    if (!tasks.length) return;
+    const appUrl = window.location.origin + window.location.pathname;
+    downloadFile(calendarFileName(tasks), calendarFile(tasks, today, { reminder, appUrl }), 'text/calendar');
+    notify(tasks.length === 1 ? 'Calendar event downloaded — open it to add it' : `Calendar file with ${tasks.length} jobs downloaded — open it to add them`);
+    setSheet(null);
   }
 
   async function onFileChosen(event: ChangeEvent<HTMLInputElement>) {
@@ -252,7 +247,6 @@ export default function App() {
       return;
     }
     if (parsed.kind === 'invalid') notify(parsed.reason, 'error');
-    else if (parsed.kind === 'legacy') setSheet({ kind: 'legacy', source: 'file', snapshot: parsed.snapshot });
     else setSheet({ kind: 'restore', data: parsed.data });
   }
 
@@ -307,7 +301,6 @@ export default function App() {
     subline = nextUp ? `Next: ${nextUp.task.name} ${untilLabel(nextUp.due, today)}` : '';
   }
 
-  const legacyCount = legacyConversion?.tasks.length ?? 0;
   const sheetTask = sheet && (sheet.kind === 'task' || sheet.kind === 'edit') ? data.tasks.find((t) => t.id === sheet.id) : undefined;
   const sheetOpen = sheet !== null && (sheetTask !== undefined || (sheet.kind !== 'task' && sheet.kind !== 'edit'));
 
@@ -372,17 +365,6 @@ export default function App() {
           </main>
         ) : (
           <main className="welcome">
-            {legacyCount > 0 && legacySnapshot ? (
-              <div className="banner is-info">
-                <ImportIcon />
-                <span>
-                  Found {plural(legacyCount, 'task', 'tasks')} from the previous version of this app.
-                </span>
-                <button type="button" className="button small primary" onClick={() => setSheet({ kind: 'legacy', source: 'device', snapshot: legacySnapshot })}>
-                  Review
-                </button>
-              </div>
-            ) : null}
             <StarterPicker existing={data.tasks} today={today} preselect showIntro={false} onAdd={(tasks) => addTasks(tasks)} />
             <p className="welcome-alt">
               Prefer to start from scratch?{' '}
@@ -409,6 +391,7 @@ export default function App() {
             onUndoToday={() => undoToday(sheetTask.id)}
             onRemoveEntry={(entryId) => changeTask(sheetTask.id, (task) => removeCompletion(task, entryId), () => 'Removed from history')}
             onEdit={() => setSheet({ kind: 'edit', id: sheetTask.id })}
+            onAddToCalendar={() => exportCalendar([sheetTask])}
             onDelete={() => deleteTask(sheetTask.id)}
           />
         ) : null}
@@ -433,8 +416,6 @@ export default function App() {
         {sheet?.kind === 'menu' ? (
           <MenuSheet
             taskCount={data.tasks.length}
-            legacyTaskCount={legacyCount}
-            hasLegacyData={legacySnapshot !== null}
             onClose={() => setSheet(null)}
             onAddTask={() => setSheet({ kind: 'add' })}
             onSuggestions={() => setSheet({ kind: 'suggestions' })}
@@ -443,8 +424,7 @@ export default function App() {
               setSheet(null);
               openRestore();
             }}
-            onImportLegacy={() => legacySnapshot && setSheet({ kind: 'legacy', source: 'device', snapshot: legacySnapshot })}
-            onDownloadLegacy={downloadLegacy}
+            onCalendar={() => setSheet({ kind: 'calendar' })}
             onInstall={
               install
                 ? () => {
@@ -456,13 +436,13 @@ export default function App() {
           />
         ) : null}
 
-        {sheet?.kind === 'legacy' ? (
-          <LegacyImport
-            conversion={convertLegacy(sheet.snapshot, data.tasks, today)}
-            source={sheet.source}
+        {sheet?.kind === 'calendar' ? (
+          <CalendarSheet
+            tasks={groups.now.concat(groups.soon, groups.later).map((view) => view.task)}
+            reminder={reminder}
+            onReminderChange={changeReminder}
             onClose={() => setSheet(null)}
-            onImport={() => importLegacy(sheet.snapshot)}
-            onDownloadOriginal={sheet.source === 'device' ? downloadLegacy : undefined}
+            onExport={exportCalendar}
           />
         ) : null}
 

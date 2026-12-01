@@ -1299,3 +1299,46 @@ dialog.sheet::backdrop {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- Calendar ---------- */
+.calendar-field {
+  margin-top: 20px;
+}
+
+.field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.check-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check-list label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.check-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.check-list input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--accent);
+}
+
+/* Keep messages clear of a sheet's action buttons. */
+dialog.sheet:has(.sheet-footer) .toast-region {
+  bottom: calc(84px + env(safe-area-inset-bottom));
+}

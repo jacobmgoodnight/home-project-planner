@@ -23,5 +23,4 @@ export const ClockIcon = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><circle cx=
 export const CalendarIcon = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><rect x="4" y="5.5" width="16" height="14.5" rx="2" /><path d="M4 10h16M9 3.5v4M15 3.5v4" /></Svg>;
 export const TrashIcon = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 001 1h8a1 1 0 001-1l1-12M9 7V4.5a.5.5 0 01.5-.5h5a.5.5 0 01.5.5V7" /></Svg>;
 export const EditIcon = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" /></Svg>;
-export const ImportIcon = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><path d="M4 12h11M11 8l4 4-4 4M15 4h4a1 1 0 011 1v14a1 1 0 01-1 1h-4" /></Svg>;
 export const InstallIcon = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><rect x="6" y="2.5" width="12" height="19" rx="2.5" /><path d="M12 7v7M9 11l3 3 3-3" /></Svg>;

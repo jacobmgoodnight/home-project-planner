@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0 — 2026-12-01 — Calendar reminders
+
+- **Add to calendar** (menu) turns chosen jobs into repeating all-day calendar events on their next due dates, with an alert at 9 AM on the day, 6 PM the day before, or none. Each job's details also have a **Calendar** button for adding just that one.
+- Removed the import of the original app's data at the owner's request; old backups are no longer accepted.
+- Messages no longer cover a sheet's buttons.
+
 ## 2.0.0 — 2026-12-01 — Rebuilt as a focused maintenance app
 
 A ground-up rebuild. The original app (projects, budgets, equipment, household sync and the iOS preview) is replaced by a simple maintenance app that keeps everything on one screen.
