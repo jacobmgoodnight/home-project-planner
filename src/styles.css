@@ -168,10 +168,8 @@ button:disabled {
 
 .eyebrow {
   color: var(--muted);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.9375rem;
+  font-weight: 500;
 }
 
 .app-header h1 {
@@ -322,22 +320,23 @@ button:disabled {
   align-items: center;
   gap: 8px;
   margin: 0 4px 10px;
-  color: var(--muted);
-  font-size: 0.8125rem;
+  color: var(--text);
+  font-size: 1.0625rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: -0.01em;
 }
 
 .count {
   display: inline-grid;
   place-items: center;
-  min-width: 22px;
+  min-width: 24px;
   height: 22px;
-  padding: 0 6px;
+  padding: 0 7px;
   border-radius: 999px;
   background: var(--surface-2);
-  font-size: 0.75rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 650;
   letter-spacing: 0;
 }
 
@@ -1056,6 +1055,7 @@ dialog.sheet::backdrop {
 
 .details-section .section-label {
   margin-left: 0;
+  font-size: 0.9375rem;
 }
 
 .notes {
