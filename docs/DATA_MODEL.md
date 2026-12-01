@@ -1,61 +1,76 @@
-# Data model — current v3
+# Data model — version 4
 
-The browser stores a **single version 3 snapshot** in IndexedDB under database name `home-project-planner-v1` (the IDB name intentionally stays constant through data migrations).
+The app stores one document in IndexedDB:
+
+| | |
+| --- | --- |
+| Database | `home-project-planner-v2` |
+| Object store | `app` |
+| Key | `data` |
+
+The same document, plus an `exportedAt` timestamp, is what **Back up to a file** writes.
 
 ```ts
-interface Database {
-  version: 3;
-  demo: boolean;
-  projects: Project[];
-  maintenance: MaintenanceItem[];
-  equipment: EquipmentItem[];
+interface HomeData {
+  app: 'home-project-planner'; // identifies files written by this app
+  version: 4;                  // 1–3 were the original app's formats
+  tasks: Task[];
+}
+
+interface Task {
+  id: string;            // UUID
+  name: string;          // 1–120 characters
+  icon: string;          // an emoji
+  every: number;         // whole number, 1–999
+  unit: 'day' | 'week' | 'month' | 'year';
+  notes: string;         // up to 5,000 characters
+  link: string;          // '' or an http(s) URL
+  history: Completion[]; // any order; the newest date is the "last done"
+  dueDate?: string;      // YYYY-MM-DD: a chosen next due date (see below)
+  starterId?: string;    // which built-in suggestion it came from
+  createdAt: string;     // ISO timestamp
+  updatedAt: string;     // ISO timestamp
+}
+
+interface Completion {
+  id: string;
+  date: string;  // YYYY-MM-DD, the user's local calendar date
+  note?: string; // up to 1,000 characters
 }
 ```
 
-## Projects
+## Next due date
 
-Each project has a stable UUID, category, status, timestamps, priority scoring factors/override, target date, dependency IDs, next action, estimated hours, budget/forecast inputs, and arrays of tasks, materials, actual expenses, future costs, quotes, repair/replace options and attachments.
+`schedule.ts#nextDueDate` decides when a task is next due:
 
-Money values are stored as **integer USD cents**. An entered expense is actual spending; a quote, unpurchased material or future cost is not actual spending. Project and maintenance cost logs are independent and may refer to the same payment.
+1. If `dueDate` is set, it wins. It is set when a task is created as "Not sure" (due the day it was added), and by **Snooze** or **Change date**.
+2. Otherwise, the latest completion date plus the interval. Months and years are calendar months, clamped to the end of shorter months (Aug 31 + 4 months = Dec 31, Oct 31 + 4 months = Feb 28).
+3. Otherwise (no history and no `dueDate`), the task is due today.
 
-## Maintenance
+Recording a completion **on or after the latest completion** clears `dueDate`, so the normal schedule takes over. Logging an older date leaves a snooze in place.
 
-Each maintenance record has a stable ID, optional `equipmentId` and `projectId`, a category and free-text asset/model, a configurable day/month/hour interval, optional user-entered first due date, warranty date, optional starter-template key, and service entries.
+Dates are local calendar dates, and arithmetic runs on whole UTC days, so time zones and daylight saving changes never shift a date.
 
-A service entry stores the actual date, optional hours/mileage, recorded cost, notes, and optionally selected used supplies, whether on-hand stock was deducted, and a local photo/PDF receipt.
+## Validation
 
-Replacement supplies track name, dimensions, SKU, quantity per service, on-hand stock, optional user-selected minimum stock, entered unit price, store, product link and notes. No service automatically logs purchase spending; inventory deduction is a separate explicit choice.
+`model.ts#parseData` checks every field and limit above, plus unique task IDs and unique completion IDs within a task. Unknown fields are dropped. A file with any invalid task is rejected as a whole, so a damaged backup can't partly replace good data. A file whose version is newer than 4 gets a "made by a newer version" message.
 
-## Equipment
+## Importing from the original app (versions 1–3)
 
-Equipment entries carry stable IDs, name, room/location, manufacturer, model, serial number, purchase date, warranty expiry, notes, up to five compressed label photos, and optional locally saved PDF/image manuals. Maintenance tasks refer to equipment by ID and are unlinked (not deleted) when an equipment entry is removed.
+`legacy.ts#convertLegacy` reads the original app's snapshot. That's either the `home-project-planner-v1` database (`snapshots` store, `main` key) on the same device, or an old JSON backup.
 
-All attachment records contain an ID, display name, MIME type, data URL and date. Embedded attachment content can increase JSON/cloud snapshot size considerably.
+| Original field | Becomes |
+| --- | --- |
+| `title` (or `asset`) | `name` |
+| `intervalMonths` | months, or years when divisible by 12 |
+| `intervalDays` | weeks when divisible by 7, otherwise days (years when divisible by 365) |
+| `entries[]` | `history[]`, same IDs; cost and meter reading go into the note |
+| `firstDueDate` (only when there's no history) | `dueDate`; with neither, due on the import date |
+| `notes`, `asset`, `modelNumber`, linked equipment make/model, `supplies[]` | `notes` |
+| first `supplies[].url` | `link` |
+| `templateKey` | `starterId` (where a built-in suggestion matches) and the icon |
 
-## Migration and transfer
-
-`src/maintenance-support.mjs` upgrades valid **v1 → v2 → v3** and **v2 → v3** snapshots. Current imports validate the resulting v3 snapshot, including links to existing equipment IDs. JSON backups can be up to 60 MB at import; current cloud snapshots are limited to around 20 MB.
-
-Manual JSON transfer supports **replace all** or **merge only records with new root IDs**. Existing records with matching IDs are not automatically merged or overwritten; conflicts are reported. This is not a full record-level reconciliation algorithm.
-
-## Optional household sync
-
-The Supabase database has a separate, owner-approved `hpp_*` namespace inside an existing shared project:
-- `hpp_households`: household ID and owner
-- `hpp_members`: explicit authenticated members with owner/member roles
-- `hpp_snapshots`: **one JSON snapshot per household** with revision and update metadata
-- `hpp_invites`: hashed one-use invite codes with expiry
-
-Row-level security protects reads. Authenticated clients **cannot directly INSERT/UPDATE** these tables; checked RPCs create homes, redeem owner-created invitations, list/revoke member access and write snapshots using expected-revision compare-and-swap. Only the **publishable key** is present in frontend source.
-
-After explicit household binding, the browser tracks the cloud revision/hash locally and checks for remote changes while the app is open. It automatically downloads when local is unchanged; uploads when cloud revision is unchanged; and **pauses for review if both changed**. This is household snapshot sync, not row-by-row conflict resolution or a full historical backup service.
-
-**Browser-origin caveat:** the other apps on the same `jacobmgoodnight.github.io` origin share a web security origin. Local IndexedDB and stored sessions are not a cryptographically isolated vault from any other script served under that origin.
-
-Potential external imports (e.g., Holiday Display Blueprint) require explicit user approval and provenance/deduplication; they do not occur automatically.
-
-## Local recovery and synchronization reliability (October 29, 2026)
-
-The IndexedDB `snapshots` object store continues to hold the primary v3 record under key `main`. One optional local **recovery checkpoint** (the same validated v3 shape) is saved under `previous-workspace` before a destructive restore, workspace clear, demo load or incoming cloud replacement. No schema version change or extra database is required. Restoring this previous copy also pauses cloud sync; on restoration the formerly current copy replaces the recovery slot. A checkpoint isn't a historical revision log and may be unavailable if storage is full.
-
-`src/save-queue.mjs` serializes writes to `main` and tracks the latest enqueued/committed revision. Older completions cannot display a misleading latest-save status; errors leave an unsaved warning until a newer write succeeds. `src/sync-diff.mjs` analyzes existing root records only and does not merge diverged records. The actual cloud JSON is written locally before its revision is accepted. Cloud and local backup size limits remain unchanged.
+- Routines tracked only by hours or miles are skipped, and the import screen lists them.
+- Projects, equipment, photos, receipts and serial numbers aren't imported. Snapshots marked `demo: true` (the old sample workspace) are ignored.
+- Routines whose ID is already present are skipped, so importing twice is harmless.
+- The original database is only ever read.
