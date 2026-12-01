@@ -76,6 +76,11 @@ export function formatDate(date: string, today: string, locale?: string, withWee
   return new Intl.DateTimeFormat(locale, options).format(asUtcDate(date));
 }
 
+/** Month and day only, for yearly dates: "Mar 20". */
+export function formatMonthDay(date: string, locale?: string): string {
+  return new Intl.DateTimeFormat(locale, { timeZone: 'UTC', month: 'short', day: 'numeric' }).format(asUtcDate(date));
+}
+
 /** Long form for headings: "Tuesday, December 1". */
 export function formatLongDate(date: string, locale?: string): string {
   return new Intl.DateTimeFormat(locale, { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }).format(asUtcDate(date));

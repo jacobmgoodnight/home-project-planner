@@ -1,9 +1,9 @@
 import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
-import { formatDate } from '../lib/dates.ts';
+import { formatDate, isDateString } from '../lib/dates.ts';
 import { DEFAULT_ICON, LIMITS, UNITS, cleanName, normalizeLink } from '../lib/model.ts';
-import type { LastDone, Task, Unit } from '../lib/model.ts';
-import { addInterval, frequencyLabel, untilLabel } from '../lib/schedule.ts';
+import type { HomeItem, LastDone, Task, Unit } from '../lib/model.ts';
+import { addInterval, frequencyLabel, nextDueDate, untilLabel } from '../lib/schedule.ts';
 import { ICONS, STARTERS } from '../lib/starters.ts';
 import { LastDonePicker, NOT_SURE, toLastDone } from './LastDonePicker.tsx';
 import type { LastDoneChoice } from './LastDonePicker.tsx';
@@ -19,10 +19,18 @@ export interface TaskFormValues {
   starterId?: string;
   /** Only for new tasks. */
   lastDone?: LastDone;
+  /** A date means a fixed schedule from that date; null means count from the last completion. */
+  anchorDate: string | null;
+  supply: string;
+  /** null = spares not tracked. */
+  spares: number | null;
+  /** '' = not linked. */
+  itemId: string;
 }
 
 interface TaskFormProps {
   task?: Task;
+  items: readonly HomeItem[];
   today: string;
   onCancel(): void;
   onSubmit(values: TaskFormValues): void;
@@ -47,7 +55,7 @@ const findStarterByName = (name: string) => {
   return STARTERS.find((starter) => starter.name.toLowerCase() === key);
 };
 
-export function TaskForm({ task, today, onCancel, onSubmit }: TaskFormProps) {
+export function TaskForm({ task, items, today, onCancel, onSubmit }: TaskFormProps) {
   const editing = task !== undefined;
   const formId = useId();
   const listId = useId();
@@ -58,6 +66,11 @@ export function TaskForm({ task, today, onCancel, onSubmit }: TaskFormProps) {
   const [notes, setNotes] = useState(task?.notes ?? '');
   const [link, setLink] = useState(task?.link ?? '');
   const [lastDone, setLastDone] = useState<LastDoneChoice>(NOT_SURE);
+  const [fixed, setFixed] = useState(task?.anchorDate !== undefined);
+  const [anchor, setAnchor] = useState(task ? nextDueDate(task, today) : today);
+  const [supply, setSupply] = useState(task?.supply ?? '');
+  const [spares, setSpares] = useState(task?.spares === undefined ? '' : String(task.spares));
+  const [itemId, setItemId] = useState(task?.itemId ?? '');
   const [customized, setCustomized] = useState(editing);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -75,6 +88,10 @@ export function TaskForm({ task, today, onCancel, onSubmit }: TaskFormProps) {
   }
 
   function preview(): string {
+    if (fixed) {
+      if (!isDateString(anchor) || !everyValid) return '';
+      return `Due ${formatDate(anchor, today, undefined, true)} (${untilLabel(anchor, today)}), then ${frequencyLabel(everyNumber, unit).toLowerCase()} on the same date.`;
+    }
     const choice = toLastDone(lastDone, today);
     if (!choice || !everyValid) return '';
     if (choice.kind === 'unknown') return 'It will show up as due today.';
@@ -91,8 +108,13 @@ export function TaskForm({ task, today, onCancel, onSubmit }: TaskFormProps) {
     if (!everyValid) nextErrors.every = `Enter a whole number from 1 to ${LIMITS.every}.`;
     const normalizedLink = normalizeLink(link);
     if (normalizedLink === null) nextErrors.link = 'That doesn’t look like a web address.';
-    const choice = editing ? undefined : toLastDone(lastDone, today);
-    if (!editing && choice === null) nextErrors.lastDone = 'Pick the date, or choose “Not sure”.';
+    const choice = editing || fixed ? undefined : toLastDone(lastDone, today);
+    if (!editing && !fixed && choice === null) nextErrors.lastDone = 'Pick the date, or choose “Not sure”.';
+    if (fixed && !isDateString(anchor)) nextErrors.anchor = 'Pick the next due date.';
+    const sparesNumber = spares.trim() === '' ? null : Number(spares);
+    if (sparesNumber !== null && !(Number.isInteger(sparesNumber) && sparesNumber >= 0 && sparesNumber <= LIMITS.spares)) {
+      nextErrors.spares = 'Enter a whole number, or leave it empty.';
+    }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     const starter = findStarterByName(cleaned);
@@ -105,11 +127,15 @@ export function TaskForm({ task, today, onCancel, onSubmit }: TaskFormProps) {
       link: normalizedLink ?? '',
       starterId: editing ? task?.starterId : starter?.id,
       lastDone: choice ?? undefined,
+      anchorDate: fixed ? anchor : null,
+      supply: supply.trim(),
+      spares: sparesNumber,
+      itemId,
     });
   }
 
   const unitWord = (u: Unit) => UNIT_LABELS[u][everyNumber === 1 ? 0 : 1];
-  const previewText = editing ? '' : preview();
+  const previewText = editing && !fixed ? '' : preview();
 
   return (
     <Sheet
@@ -192,9 +218,37 @@ export function TaskForm({ task, today, onCancel, onSubmit }: TaskFormProps) {
             </select>
           </div>
           {errors.every ? <p className="field-error">{errors.every}</p> : null}
+          <label className="switch-row">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={fixed}
+              aria-labelledby={`${formId}-fixed`}
+              aria-describedby={`${formId}-fixed-hint`}
+              onChange={(event) => setFixed(event.target.checked)}
+            />
+            <span>
+              <span className="switch-title" id={`${formId}-fixed`}>Same dates every time</span>
+              <span className="muted" id={`${formId}-fixed-hint`}>For seasonal jobs like lawn feeding: doing it late doesn’t move the next date.</span>
+            </span>
+          </label>
         </fieldset>
 
-        {!editing ? (
+        {fixed ? (
+          <div className="field">
+            <label className="field-label" htmlFor={`${formId}-anchor`}>Next due</label>
+            <input
+              id={`${formId}-anchor`}
+              type="date"
+              className={`input date-input${errors.anchor ? ' is-invalid' : ''}`}
+              value={anchor}
+              onChange={(event) => setAnchor(event.target.value)}
+            />
+            {errors.anchor ? <p className="field-error">{errors.anchor}</p> : previewText ? <p className="field-hint">{previewText}</p> : null}
+          </div>
+        ) : null}
+
+        {!editing && !fixed ? (
           <div className="field">
             <span className="field-label" id={`${formId}-last`}>When did you last do it?</span>
             <LastDonePicker
@@ -231,6 +285,53 @@ export function TaskForm({ task, today, onCancel, onSubmit }: TaskFormProps) {
         </fieldset>
 
         <div className="field">
+          <label htmlFor={`${formId}-supply`} className="field-label">What you need <span className="optional">optional</span></label>
+          <div className="supply-row">
+            <input
+              id={`${formId}-supply`}
+              className="input"
+              maxLength={LIMITS.short}
+              value={supply}
+              placeholder="e.g. 16×25×1 MERV 8 filter"
+              onChange={(event) => setSupply(event.target.value)}
+            />
+            <label className="spares-field">
+              <span className="muted">Spares</span>
+              <input
+                className={`input number-input${errors.spares ? ' is-invalid' : ''}`}
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={LIMITS.spares}
+                value={spares}
+                placeholder="–"
+                aria-label="Spares on hand"
+                onChange={(event) => setSpares(event.target.value)}
+              />
+            </label>
+          </div>
+          {errors.spares ? (
+            <p className="field-error">{errors.spares}</p>
+          ) : (
+            <p className="field-hint">You’ll get an “order ahead” reminder 3 weeks before it’s due when you have no spares.</p>
+          )}
+        </div>
+
+        {items.length ? (
+          <div className="field">
+            <label htmlFor={`${formId}-item`} className="field-label">For <span className="optional">optional</span></label>
+            <select id={`${formId}-item`} className="select wide-select" value={itemId} onChange={(event) => setItemId(event.target.value)}>
+              <option value="">Nothing in Home info</option>
+              {items.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.icon} {item.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
+
+        <div className="field">
           <label htmlFor={`${formId}-notes`} className="field-label">Notes <span className="optional">optional</span></label>
           <textarea
             id={`${formId}-notes`}
@@ -238,7 +339,7 @@ export function TaskForm({ task, today, onCancel, onSubmit }: TaskFormProps) {
             rows={3}
             maxLength={LIMITS.notes}
             value={notes}
-            placeholder="Filter size, model number, where to buy…"
+            placeholder="Model number, where to buy, how-to…"
             onChange={(event) => setNotes(event.target.value)}
           />
         </div>

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { CalendarIcon, DownloadIcon, InstallIcon, PlusIcon, SparkIcon, UploadIcon } from './Icons.tsx';
+import { CalendarIcon, CoinIcon, DownloadIcon, HomeIcon, InstallIcon, PlusIcon, SparkIcon, UploadIcon } from './Icons.tsx';
 import { Sheet } from './Sheet.tsx';
 
 interface MenuSheetProps {
@@ -8,6 +8,8 @@ interface MenuSheetProps {
   onAddTask(): void;
   onSuggestions(): void;
   onCalendar(): void;
+  onHomeInfo(): void;
+  onCosts(): void;
   onBackup(): void;
   onRestore(): void;
   onInstall: (() => void) | null;
@@ -35,6 +37,8 @@ export function MenuSheet(props: MenuSheetProps) {
         <Item icon={<PlusIcon />} title="Add a task" onClick={props.onAddTask} />
         <Item icon={<SparkIcon />} title="Browse suggestions" detail="Air filters, smoke alarms, gutters…" onClick={props.onSuggestions} />
         <Item icon={<CalendarIcon />} title="Add to calendar" detail="Get reminders from your phone’s calendar" onClick={props.onCalendar} />
+        <Item icon={<HomeIcon />} title="Home info" detail="Models, warranties, manuals, paint colors" onClick={props.onHomeInfo} />
+        <Item icon={<CoinIcon />} title="Costs" detail="What upkeep cost this year" onClick={props.onCosts} />
       </ul>
       <h3 className="section-label">Your data</h3>
       <ul className="menu">

@@ -4,8 +4,9 @@ import { MAX_BACKUP_BYTES, backupFileName, backupJson, parseDataFileText } from 
 import { formatDate, formatLongDate } from './lib/dates.ts';
 import { calendarFile, calendarFileName } from './lib/calendar.ts';
 import type { ReminderTime } from './lib/calendar.ts';
-import { completeTask, createTask, emptyData, removeCompletion, setDueDate, sortedHistory, updateTask } from './lib/model.ts';
-import type { HomeData, Task } from './lib/model.ts';
+import { addSpares, completeTask, createItem, createTask, emptyData, removeCompletion, setDueDate, sortedHistory, updateItem, updateTask } from './lib/model.ts';
+import type { CompletionDetails, HomeData, HomeProfile, ItemDraft, Task } from './lib/model.ts';
+import { shoppingList } from './lib/shopping.ts';
 import { createSaver } from './lib/saver.ts';
 import type { SaveStatus } from './lib/saver.ts';
 import { dueLabel, groupTasks, untilLabel, viewTask } from './lib/schedule.ts';
@@ -13,6 +14,9 @@ import type { TaskView } from './lib/schedule.ts';
 import { isIosBrowser, useInstallPrompt, useToday } from './hooks.ts';
 import { downloadFile, loadData, readPref, saveData, writePref } from './storage.ts';
 import { CalendarSheet } from './components/CalendarSheet.tsx';
+import { CostsSheet } from './components/CostsSheet.tsx';
+import { HomeInfoList, ItemForm } from './components/HomeInfo.tsx';
+import { OrderAhead } from './components/OrderAhead.tsx';
 import { CloseIcon, MoreIcon, PlusIcon, SparkIcon } from './components/Icons.tsx';
 import { MenuSheet } from './components/MenuSheet.tsx';
 import { Sheet } from './components/Sheet.tsx';
@@ -33,10 +37,14 @@ type SheetState =
   | { kind: 'suggestions' }
   | { kind: 'menu' }
   | { kind: 'calendar' }
+  | { kind: 'items' }
+  | { kind: 'item'; id?: string; name?: string; icon?: string }
+  | { kind: 'costs' }
   | { kind: 'restore'; data: HomeData }
   | null;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const sparesText = (n: number) => plural(n, 'spare', 'spares');
 
 export default function App() {
   const today = useToday();
@@ -99,6 +107,7 @@ export default function App() {
   }, [saver]);
 
   const groups = useMemo(() => groupTasks(data.tasks, today), [data.tasks, today]);
+  const toBuy = useMemo(() => shoppingList(data.tasks, today), [data.tasks, today]);
   const dueCount = groups.now.length;
   const overdueCount = groups.now.filter((view) => view.days < 0).length;
 
@@ -148,25 +157,51 @@ export default function App() {
     commit({ ...current, tasks: current.tasks.map((t) => (t.id === id ? updated : t)) }, message?.(updated));
   }
 
-  function addTasks(tasks: Task[], message?: string) {
+  function addTasks(tasks: Task[], message?: string, profile?: HomeProfile) {
     if (!tasks.length) return;
     const current = dataRef.current;
     commit(
-      { ...current, tasks: [...current.tasks, ...tasks] },
+      { ...current, tasks: [...current.tasks, ...tasks], ...(profile ? { profile } : {}) },
       message ?? (tasks.length === 1 ? `Added “${tasks[0].name}”` : `Added ${tasks.length} tasks`),
     );
     setSheet(null);
   }
 
-  function markDone(id: string, date = today, note?: string) {
+  function markDone(id: string, date = today, details?: CompletionDetails) {
     changeTask(
       id,
-      (task) => completeTask(task, date, new Date(), note),
+      (task) => completeTask(task, date, new Date(), details),
       (task) => {
         const view = viewTask(task, today);
-        return view.days > 0 ? `“${task.name}” done · next due ${formatDate(view.due, today)}` : `Logged · still ${dueLabel(view, today).toLowerCase()}`;
+        const base = view.days > 0 ? `“${task.name}” done · next due ${formatDate(view.due, today)}` : `Logged · still ${dueLabel(view, today).toLowerCase()}`;
+        return task.spares !== undefined ? `${base} · ${sparesText(task.spares)} left` : base;
       },
     );
+  }
+
+  function changeSpares(id: string, change: number, message?: string) {
+    changeTask(id, (task) => addSpares(task, change), (task) => message ?? `${sparesText(task.spares ?? 0)} on hand`);
+  }
+
+  function saveItem(draft: ItemDraft, id?: string) {
+    const current = dataRef.current;
+    if (id) {
+      const items = current.items.map((item) => (item.id === id ? updateItem(item, draft) : item));
+      commit({ ...current, items }, 'Home info saved');
+    } else {
+      const item = createItem(draft);
+      commit({ ...current, items: [...current.items, item] }, `Added “${item.name}”`);
+    }
+    setSheet({ kind: 'items' });
+  }
+
+  function deleteItem(id: string) {
+    const current = dataRef.current;
+    const item = current.items.find((i) => i.id === id);
+    if (!item) return;
+    const tasks = current.tasks.map((task) => (task.itemId === id ? updateTask(task, { itemId: '' }) : task));
+    commit({ ...current, items: current.items.filter((i) => i.id !== id), tasks }, `Deleted “${item.name}”`);
+    setSheet({ kind: 'items' });
   }
 
   function undoToday(id: string) {
@@ -203,7 +238,11 @@ export default function App() {
       setSheet({ kind: 'task', id: editingId });
       return;
     }
-    const task = createTask(values, values.lastDone ?? { kind: 'unknown' }, today);
+    const task = createTask(
+      { ...values, anchorDate: values.anchorDate ?? undefined, spares: values.spares ?? undefined, itemId: values.itemId || undefined },
+      values.lastDone ?? { kind: 'unknown' },
+      today,
+    );
     addTasks([task]);
   }
 
@@ -340,6 +379,12 @@ export default function App() {
 
         {hasTasks ? (
           <main>
+            <OrderAhead
+              entries={toBuy}
+              today={today}
+              onOpen={(id) => setSheet({ kind: 'task', id })}
+              onGotIt={(id) => changeSpares(id, 1, 'Marked as bought · 1 spare on hand')}
+            />
             <TaskSection id="due-now" title="Due now" views={groups.now} today={today} onOpen={(id) => setSheet({ kind: 'task', id })} onDone={markDone} onUndoToday={undoToday} />
             <TaskSection id="coming-up" title="Coming up" views={groups.soon} today={today} onOpen={(id) => setSheet({ kind: 'task', id })} onDone={markDone} onUndoToday={undoToday} />
             <TaskSection id="later" title="Later" views={groups.later} today={today} onOpen={(id) => setSheet({ kind: 'task', id })} onDone={markDone} onUndoToday={undoToday} />
@@ -365,7 +410,7 @@ export default function App() {
           </main>
         ) : (
           <main className="welcome">
-            <StarterPicker existing={data.tasks} today={today} preselect showIntro={false} onAdd={(tasks) => addTasks(tasks)} />
+            <StarterPicker existing={data.tasks} profile={data.profile} today={today} onAdd={(tasks, profile) => addTasks(tasks, undefined, profile)} />
             <p className="welcome-alt">
               Prefer to start from scratch?{' '}
               <button type="button" className="link-button" onClick={() => setSheet({ kind: 'add' })}>Create your own task</button>
@@ -381,10 +426,12 @@ export default function App() {
           <TaskDetails
             key={sheetTask.id}
             view={viewTask(sheetTask, today)}
+            item={data.items.find((item) => item.id === sheetTask.itemId)}
+            onSpares={(change) => changeSpares(sheetTask.id, change)}
             today={today}
             onClose={() => setSheet(null)}
-            onDone={(date, note) => {
-              markDone(sheetTask.id, date, note);
+            onDone={(date, details) => {
+              markDone(sheetTask.id, date, details);
               setSheet(null);
             }}
             onReschedule={(date) => reschedule(sheetTask.id, date)}
@@ -399,17 +446,18 @@ export default function App() {
         {sheet?.kind === 'edit' && sheetTask ? (
           <TaskForm
             task={sheetTask}
+            items={data.items}
             today={today}
             onCancel={() => setSheet({ kind: 'task', id: sheetTask.id })}
             onSubmit={(values) => saveForm(values, sheetTask.id)}
           />
         ) : null}
 
-        {sheet?.kind === 'add' ? <TaskForm today={today} onCancel={() => setSheet(null)} onSubmit={(values) => saveForm(values)} /> : null}
+        {sheet?.kind === 'add' ? <TaskForm items={data.items} today={today} onCancel={() => setSheet(null)} onSubmit={(values) => saveForm(values)} /> : null}
 
         {sheet?.kind === 'suggestions' ? (
           <Sheet title="Suggestions" onClose={() => setSheet(null)} className="picker-sheet">
-            <StarterPicker existing={data.tasks} today={today} preselect={false} onAdd={(tasks) => addTasks(tasks)} />
+            <StarterPicker existing={data.tasks} profile={data.profile} today={today} onAdd={(tasks, profile) => addTasks(tasks, undefined, profile)} />
           </Sheet>
         ) : null}
 
@@ -425,6 +473,8 @@ export default function App() {
               openRestore();
             }}
             onCalendar={() => setSheet({ kind: 'calendar' })}
+            onHomeInfo={() => setSheet({ kind: 'items' })}
+            onCosts={() => setSheet({ kind: 'costs' })}
             onInstall={
               install
                 ? () => {
@@ -445,6 +495,32 @@ export default function App() {
             onExport={exportCalendar}
           />
         ) : null}
+
+        {sheet?.kind === 'items' ? (
+          <HomeInfoList
+            items={data.items}
+            tasks={data.tasks}
+            today={today}
+            onClose={() => setSheet(null)}
+            onOpen={(id) => setSheet({ kind: 'item', id })}
+            onAdd={(name, icon) => setSheet({ kind: 'item', name, icon })}
+          />
+        ) : null}
+
+        {sheet?.kind === 'item' ? (
+          <ItemForm
+            key={sheet.id ?? 'new'}
+            item={data.items.find((item) => item.id === sheet.id)}
+            initialName={sheet.name}
+            initialIcon={sheet.icon}
+            linkedJobs={sheet.id ? data.tasks.filter((task) => task.itemId === sheet.id) : []}
+            onCancel={() => setSheet({ kind: 'items' })}
+            onSave={(draft) => saveItem(draft, sheet.id)}
+            onDelete={() => sheet.id && deleteItem(sheet.id)}
+          />
+        ) : null}
+
+        {sheet?.kind === 'costs' ? <CostsSheet tasks={data.tasks} today={today} onClose={() => setSheet(null)} /> : null}
 
         {sheet?.kind === 'restore' ? (
           <Sheet

@@ -11,7 +11,7 @@ const now = new Date('2026-12-01T15:00:00Z');
 function sampleData() {
   const air = createTask({ name: 'Replace HVAC air filter', icon: '🌬️', every: 1, unit: 'month', notes: '16x25x1', starterId: 'air-filter' }, { kind: 'date', date: '2026-11-20' }, TODAY, now);
   const water = createTask({ name: 'Replace fridge water filter', icon: '💧', every: 4, unit: 'month', link: 'https://example.com/filter' }, { kind: 'unknown' }, TODAY, now);
-  return { ...emptyData(), tasks: [completeTask(air, TODAY, now, 'MERV 11'), water] };
+  return { ...emptyData(), tasks: [completeTask(air, TODAY, now, { note: 'MERV 11', costCents: 2400 }), water] };
 }
 
 test('a backup round-trips exactly', () => {

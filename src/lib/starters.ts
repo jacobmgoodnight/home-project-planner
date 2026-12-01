@@ -1,4 +1,4 @@
-import type { Unit } from './model.ts';
+import type { Feature, Grass, HomeProfile, Unit } from './model.ts';
 
 export interface Starter {
   id: string;
@@ -10,9 +10,15 @@ export interface Starter {
   tip: string;
   /** Checked by default in the first-run picker. */
   preselect?: boolean;
+  /** Only suggested when the home profile includes this. */
+  needs?: Feature;
+  /** Lawn jobs for one grass type (implies needs: 'lawn'). */
+  grass?: Grass;
+  /** Seasonal job: due every year around this date, on a fixed schedule. */
+  season?: { month: number; day: number };
 }
 
-export const STARTER_GROUPS = ['Air & heating', 'Water', 'Kitchen & laundry', 'Safety', 'Outside & garage'] as const;
+export const STARTER_GROUPS = ['Air & heating', 'Water', 'Kitchen & laundry', 'Safety', 'Lawn', 'Pool', 'Outside & garage'] as const;
 export type StarterGroup = (typeof STARTER_GROUPS)[number];
 
 /**
@@ -41,12 +47,20 @@ export const STARTERS: readonly Starter[] = [
     tip: 'Turn off the water and relieve pressure before opening the housing.',
   },
   {
-    id: 'softener-salt', name: 'Check water softener salt', icon: '🧂', every: 1, unit: 'month', group: 'Water',
+    id: 'softener-salt', name: 'Check water softener salt', icon: '🧂', every: 1, unit: 'month', group: 'Water', needs: 'softener',
     tip: 'Top it up when the salt level drops below half the tank.',
   },
   {
-    id: 'sump-pump', name: 'Test sump pump', icon: '💦', every: 3, unit: 'month', group: 'Water',
+    id: 'sump-pump', name: 'Test sump pump', icon: '💦', every: 3, unit: 'month', group: 'Water', needs: 'sump',
     tip: 'Pour a bucket of water into the pit and make sure the pump switches on.',
+  },
+  {
+    id: 'septic', name: 'Inspect & pump septic tank', icon: '🚽', every: 3, unit: 'year', group: 'Water', needs: 'septic',
+    tip: 'The EPA suggests an inspection about every 3 years; most tanks need pumping every 3–5.',
+  },
+  {
+    id: 'well-water', name: 'Test well water', icon: '🧪', every: 1, unit: 'year', group: 'Water', needs: 'well',
+    tip: 'Test at least yearly for bacteria and nitrates, and after floods or repairs.',
   },
   {
     id: 'dishwasher-filter', name: 'Clean dishwasher filter', icon: '🍽️', every: 1, unit: 'month', group: 'Kitchen & laundry',
@@ -81,7 +95,7 @@ export const STARTERS: readonly Starter[] = [
     tip: 'Make sure the gauge is in the green and the pin and seal are intact.',
   },
   {
-    id: 'gutters', name: 'Clean gutters', icon: '🍂', every: 6, unit: 'month', group: 'Outside & garage',
+    id: 'gutters', name: 'Clean gutters', icon: '🍂', every: 6, unit: 'month', group: 'Outside & garage', needs: 'gutters',
     tip: 'Spring and fall are the usual times. Stay safe on the ladder.',
   },
   {
@@ -89,15 +103,71 @@ export const STARTERS: readonly Starter[] = [
     tip: 'Disconnect hoses and shut off the inside valve before the first freeze.',
   },
   {
-    id: 'garage-door', name: 'Test garage door auto-reverse', icon: '🚪', every: 1, unit: 'month', group: 'Outside & garage',
+    id: 'garage-door', name: 'Test garage door auto-reverse', icon: '🚪', every: 1, unit: 'month', group: 'Outside & garage', needs: 'garage',
     tip: 'Close the door on a roll of paper towels — it should reverse when it touches it.',
   },
   {
-    id: 'lawn-mower', name: 'Service lawn mower', icon: '🌱', every: 1, unit: 'year', group: 'Outside & garage',
+    id: 'lawn-mower', name: 'Service lawn mower', icon: '🌱', every: 1, unit: 'year', group: 'Lawn', needs: 'lawn',
+    season: { month: 3, day: 1 },
     tip: 'Change the oil, sharpen the blade and replace the spark plug before mowing season.',
   },
+  // Cool-season grass (fescue, bluegrass, ryegrass): light spring feeding, main feeding in fall.
   {
-    id: 'chimney', name: 'Chimney inspection', icon: '🔥', every: 1, unit: 'year', group: 'Outside & garage',
+    id: 'lawn-cool-preemergent', name: 'Apply crabgrass preventer', icon: '🌼', every: 1, unit: 'year', group: 'Lawn', grass: 'cool',
+    season: { month: 3, day: 20 },
+    tip: 'Apply when the soil reaches about 55°F — around when forsythia blooms. Shift the date for your area.',
+  },
+  {
+    id: 'lawn-cool-spring', name: 'Spring lawn feeding', icon: '🌿', every: 1, unit: 'year', group: 'Lawn', grass: 'cool',
+    season: { month: 5, day: 1 },
+    tip: 'Keep it light. Cool-season grass gets its main feeding in the fall, and none in summer heat.',
+  },
+  {
+    id: 'lawn-cool-fall', name: 'Fall lawn feeding', icon: '🌿', every: 1, unit: 'year', group: 'Lawn', grass: 'cool',
+    season: { month: 9, day: 5 },
+    tip: 'The most important feeding of the year for fescue, bluegrass and ryegrass.',
+  },
+  {
+    id: 'lawn-cool-aerate', name: 'Aerate & overseed lawn', icon: '🌾', every: 1, unit: 'year', group: 'Lawn', grass: 'cool',
+    season: { month: 9, day: 15 },
+    tip: 'Early fall is best: warm soil and cool nights help new seed take.',
+  },
+  {
+    id: 'lawn-cool-winterizer', name: 'Apply winterizer fertilizer', icon: '🍁', every: 1, unit: 'year', group: 'Lawn', grass: 'cool',
+    season: { month: 11, day: 1 },
+    tip: 'Late fall, after the last mowing and before the ground freezes.',
+  },
+  // Warm-season grass (Bermuda, zoysia, St. Augustine, centipede): feed through the growing season.
+  {
+    id: 'lawn-warm-preemergent', name: 'Apply crabgrass preventer', icon: '🌼', every: 1, unit: 'year', group: 'Lawn', grass: 'warm',
+    season: { month: 3, day: 1 },
+    tip: 'Apply in late winter, before soil reaches about 55°F. Shift the date for your area.',
+  },
+  {
+    id: 'lawn-warm-spring', name: 'Spring lawn feeding', icon: '🌿', every: 1, unit: 'year', group: 'Lawn', grass: 'warm',
+    season: { month: 4, day: 20 },
+    tip: 'Wait until the lawn has fully greened up and the soil is about 65°F.',
+  },
+  {
+    id: 'lawn-warm-summer', name: 'Summer lawn feeding', icon: '🌿', every: 1, unit: 'year', group: 'Lawn', grass: 'warm',
+    season: { month: 6, day: 20 },
+    tip: 'Warm-season grass grows fastest now. Water it in well.',
+  },
+  {
+    id: 'lawn-warm-fall', name: 'Last lawn feeding of the year', icon: '🌿', every: 1, unit: 'year', group: 'Lawn', grass: 'warm',
+    season: { month: 9, day: 1 },
+    tip: 'Finish feeding about 6 weeks before your first expected frost.',
+  },
+  {
+    id: 'pool-water', name: 'Test pool water', icon: '🏊', every: 1, unit: 'week', group: 'Pool', needs: 'pool',
+    tip: 'Check chlorine and pH; most pools aim for a pH of about 7.4–7.6.',
+  },
+  {
+    id: 'pool-filter', name: 'Clean pool filter', icon: '🏊', every: 3, unit: 'month', group: 'Pool', needs: 'pool',
+    tip: 'Backwash or rinse the cartridge when the pressure is 8–10 psi above its clean reading.',
+  },
+  {
+    id: 'chimney', name: 'Chimney inspection', icon: '🔥', every: 1, unit: 'year', group: 'Outside & garage', needs: 'fireplace',
     tip: 'Have it inspected every year if you use the fireplace.',
   },
 ];
@@ -106,8 +176,44 @@ export function findStarter(id: string | undefined): Starter | undefined {
   return id ? STARTERS.find((starter) => starter.id === id) : undefined;
 }
 
+/** Labels for the home profile questions. */
+export const FEATURE_LABELS: Record<Feature, string> = {
+  lawn: 'Lawn',
+  gutters: 'Gutters',
+  garage: 'Garage door opener',
+  fireplace: 'Fireplace',
+  pool: 'Pool',
+  sump: 'Sump pump',
+  softener: 'Water softener',
+  septic: 'Septic tank',
+  well: 'Well water',
+};
+
+export const GRASS_LABELS: Record<Grass, { title: string; examples: string }> = {
+  cool: { title: 'Cool-season', examples: 'Fescue, bluegrass, ryegrass — most of the northern US' },
+  warm: { title: 'Warm-season', examples: 'Bermuda, zoysia, St. Augustine, centipede — the South' },
+};
+
+/** Whether a suggestion applies to a home with this profile. */
+export function starterApplies(starter: Starter, profile: HomeProfile | undefined): boolean {
+  const features = profile?.features ?? [];
+  if (starter.grass) return features.includes('lawn') && profile?.grass === starter.grass;
+  if (starter.needs) return features.includes(starter.needs);
+  return true;
+}
+
+/** Checked by default: the owner's must-haves plus everything tied to what the home has. */
+export function starterPreselected(starter: Starter, profile: HomeProfile | undefined): boolean {
+  return !!starter.preselect || ((!!starter.needs || !!starter.grass) && starterApplies(starter, profile));
+}
+
 /** Icons offered when creating or editing a task. */
 export const ICONS: readonly string[] = [
   '🌬️', '💧', '🚿', '🚰', '💦', '🧂', '🌡️', '🔥', '🚨', '🔋', '🧯', '🍽️', '🍳', '🧊', '🧼', '🧺',
-  '🍂', '❄️', '🌱', '🚪', '🏠', '🔧', '💡', '🔌', '🧹', '🚗', '🐾', '🌳',
+  '🍂', '❄️', '🌱', '🌿', '🌼', '🌾', '🍁', '🌳', '🏊', '🚽', '🧪', '🚪', '🏠', '🔧', '💡', '🔌', '🧹', '🚗', '🐾', '📦',
+];
+
+/** Icons for home info entries. */
+export const ITEM_ICONS: readonly string[] = [
+  '🏠', '🌡️', '❄️', '🔥', '🚿', '💧', '🧊', '🍽️', '🧺', '🍳', '📺', '🔌', '💡', '🎨', '🚪', '🚗', '🌱', '🏊', '🔧',
 ];

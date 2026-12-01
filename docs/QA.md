@@ -10,6 +10,7 @@ Automated and headless-browser checks don't replace trying the app on a real pho
 - [x] Scheduling: air filter every month, water filter every 4 months, "Not sure" is due today then overdue, a future last-done date is clamped to today, completion clears a chosen date, older completions keep a snooze, history removal, edits, grouping, labels
 - [x] Data: backup round trip; damaged documents rejected (bad interval, unit, date, link, duplicate IDs, empty name, wrong version); unknown fields dropped; newer-version and non-backup files explained; link normalization; the built-in suggestion list is consistent
 - [x] Save queue: rapid saves write only the newest; "saved" only after the newest lands; failures stay visible until a retry or a newer save succeeds
+- [x] Version 5: fixed schedules (late, early and much-earlier completions; no month-end drift), next seasonal date, spares used up on completion, order-ahead window, yearly cost totals and money parsing, version 4 upgrade, item/profile/cost validation, missing-item links dropped, profile-based suggestions
 - [x] Calendar export: one repeating all-day event per job on its next due date, overdue jobs start today, recurrence for every unit and month ends, alert options, text escaping, 75-octet line folding, CRLF line endings
 
 ## Scripted headless-browser checks (Chromium, December 1, 2026)
@@ -19,6 +20,10 @@ Automated and headless-browser checks don't replace trying the app on a real pho
 - [x] Details: done earlier with a note, snooze, change date, history removal with undo (the message shows inside the open sheet), edit, delete with confirmation and undo
 - [x] Add a custom task, with icon and frequency filled in from a matching suggestion name
 - [x] Back up to a file, restore it with confirmation; damaged backup rejected without changes
+- [x] Home profile (lawn with cool-season grass, gutters, pool): matching jobs and the lawn plan pre-checked, seasonal jobs start on their next date
+- [x] Supply on a job: Order ahead card with Buy and Got it; logging the job with a cost uses the spare and shows spending in details and in Menu → Costs
+- [x] Home info: quick add, edit with warranty date, link a job to it, shown in the job's details
+- [x] Custom job with "Same dates every time"; data saved by version 4 loads after the upgrade
 - [x] Add to calendar from the menu (choose jobs and alert time, which is remembered) and from a job's details; the downloaded file contains the expected events
 - [x] Upgrade on the same URL: the old app's service worker hands over, its `hpp-home-project-planner-v11` cache is replaced, another app's cache is untouched, and an offline reload works
 - [x] Layout at 320px and 390px wide and on desktop, in light and dark mode; no console errors

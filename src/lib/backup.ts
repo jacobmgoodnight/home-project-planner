@@ -30,7 +30,11 @@ export function parseDataFileText(source: string): DataFile {
 }
 
 export function backupJson(data: HomeData, now: Date = new Date()): string {
-  return JSON.stringify({ app: data.app, version: data.version, exportedAt: now.toISOString(), tasks: data.tasks }, null, 2);
+  return JSON.stringify(
+    { app: data.app, version: data.version, exportedAt: now.toISOString(), tasks: data.tasks, items: data.items, profile: data.profile },
+    null,
+    2,
+  );
 }
 
 export function backupFileName(today: string): string {

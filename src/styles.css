@@ -1342,3 +1342,316 @@ dialog.sheet::backdrop {
 dialog.sheet:has(.sheet-footer) .toast-region {
   bottom: calc(84px + env(safe-area-inset-bottom));
 }
+
+/* ---------- Home profile ---------- */
+.feature-chips {
+  margin-bottom: 8px;
+}
+
+.grass-field {
+  margin-top: 22px;
+}
+
+.choice-list {
+  display: grid;
+  gap: 8px;
+}
+
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.choice.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.choice input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+
+.choice > span {
+  display: grid;
+}
+
+.choice-title {
+  font-weight: 650;
+}
+
+.when-season {
+  font-size: 0.9375rem;
+}
+
+/* ---------- Form additions ---------- */
+.switch-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 6px;
+  cursor: pointer;
+}
+
+.switch-row > span {
+  display: grid;
+  font-size: 0.9375rem;
+}
+
+.switch-title {
+  font-weight: 600;
+}
+
+.switch-row input {
+  appearance: none;
+  position: relative;
+  width: 44px;
+  height: 26px;
+  flex: none;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--line-strong);
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.switch-row input::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.2s ease;
+}
+
+.switch-row input:checked {
+  background: var(--accent);
+}
+
+.switch-row input:checked::after {
+  transform: translateX(18px);
+}
+
+.supply-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.supply-row > .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.spares-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  font-size: 0.9375rem;
+}
+
+.spares-field .number-input {
+  width: 64px;
+}
+
+.wide-select {
+  width: 100%;
+}
+
+.log-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+/* ---------- Details additions ---------- */
+.supply-card,
+.item-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.supply-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.item-card .import-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.stepper .icon-button {
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.stepper .icon-button:disabled {
+  opacity: 0.4;
+}
+
+.stepper-value {
+  min-width: 76px;
+  text-align: center;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.link-out.compact {
+  margin-top: 0;
+  flex: none;
+}
+
+.spent {
+  margin: -4px 0 10px;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.history-cost {
+  font-weight: 600;
+}
+
+.quick-add {
+  margin-top: 16px;
+}
+
+/* ---------- Costs ---------- */
+.cost-total {
+  display: grid;
+  margin: 18px 0 20px;
+}
+
+.cost-amount {
+  font-size: 2.25rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.cost-list {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cost-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cost-name {
+  min-width: 0;
+  font-weight: 600;
+}
+
+.cost-value {
+  flex: none;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.cost-bar {
+  height: 6px;
+  margin: 6px 0 4px;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.cost-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.cost-count {
+  font-size: 0.875rem;
+}
+
+/* ---------- Order ahead ---------- */
+.order-ahead {
+  margin-bottom: 28px;
+}
+
+.order-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.order-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  padding: 0 12px 12px 0;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.order-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 100%;
+  min-width: 0;
+  padding: 12px 4px 8px 14px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.order-icon {
+  font-size: 1.4rem;
+}
+
+.order-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+  margin-left: 52px;
+}
+
+.order-main .task-name,
+.order-main .task-meta {
+  white-space: normal;
+}
+
+.order-actions .button {
+  padding: 0 10px;
+}
+

@@ -24,3 +24,5 @@ export const CalendarIcon = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><rect x=
 export const TrashIcon = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 001 1h8a1 1 0 001-1l1-12M9 7V4.5a.5.5 0 01.5-.5h5a.5.5 0 01.5.5V7" /></Svg>;
 export const EditIcon = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" /></Svg>;
 export const InstallIcon = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><rect x="6" y="2.5" width="12" height="19" rx="2.5" /><path d="M12 7v7M9 11l3 3 3-3" /></Svg>;
+export const HomeIcon = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><path d="M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-5h4v5" /></Svg>;
+export const CoinIcon = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><circle cx="12" cy="12" r="8.5" /><path d="M14.8 9.2c-.5-.9-1.6-1.4-2.8-1.4-1.6 0-2.8.8-2.8 2s1.2 1.7 2.8 2.1 2.8.9 2.8 2.1-1.2 2.1-2.8 2.1c-1.3 0-2.4-.6-2.9-1.5M12 6.5v11" /></Svg>;

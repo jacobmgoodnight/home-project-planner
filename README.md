@@ -8,23 +8,50 @@ Version 2 is a ground-up rebuild of the original planner. The original tried to 
 
 ## How it works
 
-1. **Pick your jobs.** On first launch you get a list of common ones. *Replace HVAC air filter (every month)* and *Replace fridge water filter (every 4 months)* are already checked. Add others with one tap: smoke alarms, dishwasher filter, gutters, dryer vent and more. You can change how often each one repeats.
-2. **Say when you last did each one**: *Today*, a date, or *Not sure*. If you're not sure, the job shows as due today so you can go check it.
-3. **Tap the circle when you've done a job.** It moves to its next due date. Tap it again the same day to undo, or use *Undo* on the message that pops up.
+1. **Tell it what your home has**: lawn (and grass type), gutters, garage door opener, fireplace, pool, sump pump, water softener, septic tank, well water. That decides which jobs are suggested.
+2. **Pick your jobs.** *Replace HVAC air filter (every month)* and *Replace fridge water filter (every 4 months)* are always checked, as is everything tied to what you said your home has. Uncheck anything you don't want, add others with one tap, and change how often each one repeats.
+3. **Say when you last did each one**: *Today*, a date, or *Not sure*. If you're not sure, the job shows as due today so you can go check it. Seasonal jobs skip this and start on their next seasonal date.
+4. **Tap the circle when you've done a job.** It moves to its next due date. Tap it again the same day to undo, or use *Undo* on the message that pops up.
 
 The home screen groups jobs into **Due now** (overdue or due today), **Coming up** (next 7 days) and **Later**. Tap a job to see its details, where you can:
 
-- **Done earlier**: log a past date, with an optional note such as "MERV 11, $24".
+- **Log details**: record the date, **what it cost** and a note.
 - **Snooze** (or **Change date** if it isn't due yet): push it to tomorrow, 3 days, a week, 2 weeks or a date you choose.
 - See its **history**, remove an entry logged by mistake, and read a short **tip** (built-in jobs only).
-- **Edit** the name, icon, repeat interval, notes (filter size, model number) and a reorder link, or **delete** the job (with undo).
+- Track **what you need** (e.g. "16×25×1 MERV 8 filter") and how many spares you have. Doing the job uses one up.
+- See the **home info** it's linked to, such as the furnace's model number and warranty date.
+- **Edit** the name, icon, schedule, supply, linked home info, notes and a reorder link, or **delete** the job (with undo).
 - **Calendar**: download this job as a repeating calendar event with an alert.
+
+### Lawn plan
+
+If you have a lawn, pick your grass type and the suggestions include a yearly feeding plan:
+
+| Cool-season (fescue, bluegrass, ryegrass) | Warm-season (Bermuda, zoysia, St. Augustine, centipede) |
+| --- | --- |
+| Crabgrass preventer · around Mar 20 | Crabgrass preventer · around Mar 1 |
+| Light spring feeding · around May 1 | Spring feeding · around Apr 20 |
+| Fall feeding (the big one) · around Sep 5 | Summer feeding · around Jun 20 |
+| Aerate & overseed · around Sep 15 | Last feeding · around Sep 1 |
+| Winterizer · around Nov 1 | |
+
+Both include *Service lawn mower* around Mar 1. Dates follow common guidance (soil temperature cues are in each job's tip). Edit them for your area.
+
+### Order ahead
+
+Give a job a supply and leave its spares at 0, and an **Order ahead** card appears on the home screen 3 weeks before it's due, with **Buy** (your reorder link) and **Got it** (adds a spare). Doing the job uses up a spare, so the reminder comes back next time you're out.
+
+### Home info and costs
+
+- **Menu → Home info**: appliances and anything else worth remembering: model, serial, warranty date, manual link and notes such as paint color codes. Link jobs to them from the job's edit form.
+- **Menu → Costs**: what you've logged per year, with a total and a breakdown by job.
 
 ### Scheduling rules
 
 - Next due = most recent completion + the repeat interval. Months are calendar months: Jan 31 + 1 month is Feb 28 (or 29).
 - A snoozed or manually changed date overrides that until the job is next completed.
 - Logging an *older* completion never moves a snoozed date.
+- **Same dates every time** (seasonal jobs, set in the edit form): the job keeps its calendar dates. A completion counts for the nearest scheduled date, so feeding the lawn on Apr 20 for an Apr 1 date is still next due Apr 1 next year.
 - A job with no history and no chosen date is due today.
 
 ## Calendar reminders
@@ -36,7 +63,7 @@ It's a snapshot. Your calendar doesn't know when you mark a job done in the app,
 ## Your data
 
 - Everything is stored **on this device only**, in the browser's IndexedDB. Nothing is sent anywhere, and there's no account or tracking. Version 2 doesn't read the original app's data.
-- Use **Menu → Back up to a file** now and then, and before switching phones. **Restore from a file** replaces this device's tasks after asking you to confirm, and can be undone right after.
+- Use **Menu → Back up to a file** now and then, and before switching phones. A backup includes jobs, history, costs, home info and your home profile. **Restore from a file** replaces everything on this device after asking you to confirm, and can be undone right after.
 - **iPhone:** add the app to your Home Screen (Share → Add to Home Screen). Safari may clear stored data for websites you haven't visited recently. Home Screen apps are counted separately, so their data stays as long as you keep using them. The app shows a dismissible tip about this.
 - The app works offline once it has loaded.
 - The app shares the `jacobmgoodnight.github.io` origin with other GitHub Pages apps, so scripts from those apps could read its local data. Only host trusted apps there.
@@ -57,8 +84,8 @@ The GitHub Actions workflow (`.github/workflows/verify-deploy.yml`) runs the tes
 
 | Path | What's there |
 | --- | --- |
-| `src/lib/` | Pure, tested logic: dates (`dates.ts`), tasks and validation (`model.ts`), scheduling and labels (`schedule.ts`), built-in suggestions (`starters.ts`), calendar export (`calendar.ts`), backup files (`backup.ts`), save queue (`saver.ts`) |
-| `src/components/` | UI: task row, task details, add/edit form, suggestions picker, calendar sheet, menu, modal sheet, toast |
+| `src/lib/` | Pure, tested logic: dates (`dates.ts`), tasks and validation (`model.ts`), scheduling and labels (`schedule.ts`), built-in suggestions and the lawn plan (`starters.ts`), order ahead (`shopping.ts`), costs (`costs.ts`), calendar export (`calendar.ts`), backup files (`backup.ts`), save queue (`saver.ts`) |
+| `src/components/` | UI: task row, task details, add/edit form, suggestions picker (with home profile), order ahead, home info, costs, calendar sheet, menu, modal sheet, toast |
 | `src/App.tsx` | App state, actions and screen layout |
 | `src/storage.ts` | IndexedDB persistence, preferences and file downloads |
 | `public/sw.js` | Offline support, limited to this app's own caches and URL scope |

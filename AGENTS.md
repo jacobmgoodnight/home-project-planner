@@ -6,18 +6,23 @@ Version 2 (December 2026) replaced the original multi-tab planner with a focused
 
 - **One screen, one main action.** The home screen lists recurring jobs grouped into *Due now / Coming up / Later*, each with a one-tap done button. Add features as sheets reached from a job or the ⋯ menu. Don't add tabs, dashboards or extra navigation without a clear need.
 - **Few words.** Keep labels short and plain. No disclaimers or explanations in the main UI. Put caveats in the README.
-- **Nothing is created for the user without an action.** Suggested tasks appear only in the picker. *Replace HVAC air filter (monthly)* and *Replace fridge water filter (every 4 months)* are pre-checked on first run at the owner's request, but nothing is added until the user confirms. Never invent completions. "Not sure" means *due today*, not a made-up past date.
+- **Nothing is created for the user without an action.** Suggested tasks appear only in the picker. Jobs tied to a home profile answer (lawn plan, pool and so on) are pre-checked there, because the user just said they have that thing. *Replace HVAC air filter (monthly)* and *Replace fridge water filter (every 4 months)* are pre-checked on first run at the owner's request, but nothing is added until the user confirms. Never invent completions. "Not sure" means *due today*, not a made-up past date.
 - **Every change is undoable or confirmed.** Done, snooze, edits, deletes, history removal and restores all show an Undo message. Delete asks first, and restoring a backup confirms before replacing tasks.
 
 ## Data and persistence
 
-- Stored in IndexedDB database `home-project-planner-v2`, object store `app`, key `data`, as `{ app: 'home-project-planner', version: 4, tasks }`. See `docs/DATA_MODEL.md`.
+- Stored in IndexedDB database `home-project-planner-v2`, object store `app`, key `data`, as `{ app: 'home-project-planner', version: 5, tasks, items, profile? }`. `parseData` upgrades version 4 documents. See `docs/DATA_MODEL.md`.
 - `src/lib/model.ts#parseData` validates every stored document and backup file. Invalid data is **rejected, never guessed at**. If stored data can't be read, the app shows a recovery screen and doesn't overwrite it unless the user chooses *Start fresh*.
 - If you change the stored shape, bump `DATA_VERSION`, add a migration from the previous version and tests, and update `docs/DATA_MODEL.md` and `CHANGELOG.md`.
 - If IndexedDB is unavailable (e.g. some private-browsing modes), the app still runs, keeping data in memory, and shows a permanent warning that changes won't be kept.
 - `src/lib/saver.ts` serializes whole-document saves. Only the newest document counts as saved. Failures show a *Try again* banner, and closing the tab with unsaved changes triggers the browser's warning.
 - Version 2 deliberately doesn't import the original app's data. The owner decided v1 data doesn't need carrying over. Leave the old `home-project-planner-v1` database alone: don't write to it or delete it.
 - Keep `src/lib/` free of DOM APIs and use only erasable TypeScript syntax (enforced by `erasableSyntaxOnly`), so Node can run the tests directly.
+
+## Suggestions and lawn plan
+
+- `src/lib/starters.ts` holds the catalog. `needs` ties a job to a profile feature; `grass` picks the cool- or warm-season lawn plan; `season` makes it a yearly job on a fixed date (`anchorDate`, from `nextMonthDay`).
+- Frequencies and tips are household starting points, not manufacturer or agronomy rules. Keep tips short, practical and hedged ("about", "shift the date for your area").
 
 ## Calendar export
 

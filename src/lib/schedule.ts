@@ -15,15 +15,65 @@ export function addInterval(date: string, every: number, unit: Unit): string {
   }
 }
 
+/** The k-th scheduled date of a fixed schedule (k may be negative). Months never drift. */
+export function occurrence(anchor: string, every: number, unit: Unit, k: number): string {
+  switch (unit) {
+    case 'day':
+      return addDays(anchor, k * every);
+    case 'week':
+      return addDays(anchor, k * every * 7);
+    case 'month':
+      return addMonths(anchor, k * every);
+    case 'year':
+      return addMonths(anchor, k * every * 12);
+  }
+}
+
+const APPROX_DAYS: Record<Unit, number> = { day: 1, week: 7, month: 30.44, year: 365.25 };
+
+/**
+ * Next due date on a fixed schedule: the completion counts for the scheduled date
+ * nearest to it, and the task is next due on the following scheduled date. So a lawn
+ * feeding planned for Apr 1 and done Apr 20 is still next due on Apr 1 next year.
+ */
+export function nextFixedDate(anchor: string, every: number, unit: Unit, lastDone: string | null): string {
+  if (!lastDone) return anchor;
+  const estimate = Math.round(daysBetween(anchor, lastDone) / (APPROX_DAYS[unit] * every));
+  let best = estimate;
+  let bestDistance = Infinity;
+  for (const k of [estimate - 1, estimate, estimate + 1]) {
+    const distance = Math.abs(daysBetween(occurrence(anchor, every, unit, k), lastDone));
+    if (distance < bestDistance) {
+      best = k;
+      bestDistance = distance;
+    }
+  }
+  return occurrence(anchor, every, unit, Math.max(best + 1, 0));
+}
+
 /**
  * When the task is next due:
- * a pinned due date if there is one, otherwise the last completion plus the interval.
- * A task with neither (e.g. its only history entry was removed) is due today.
+ * a pinned due date if there is one; on a fixed schedule, the next scheduled date after
+ * the last completion; otherwise the last completion plus the interval.
+ * A task with no history and no dates (e.g. its only entry was removed) is due today.
  */
 export function nextDueDate(task: Task, today: string): string {
   if (task.dueDate) return task.dueDate;
   const last = lastDoneDate(task);
+  if (task.anchorDate) return nextFixedDate(task.anchorDate, task.every, task.unit, last);
   return last ? addInterval(last, task.every, task.unit) : today;
+}
+
+/** The next time a month/day comes round, on or after today (clamped to short months, e.g. Feb 29 → Feb 28). */
+export function nextMonthDay(month: number, day: number, today: string): string {
+  const year = Number(today.slice(0, 4));
+  for (const y of [year, year + 1]) {
+    const first = `${y}-${String(month).padStart(2, '0')}-01`;
+    const length = daysBetween(first, addMonths(first, 1));
+    const date = addDays(first, Math.min(day, length) - 1);
+    if (date >= today) return date;
+  }
+  return today;
 }
 
 /** "now" = overdue or due today, "soon" = within SOON_DAYS, "later" = after that. */
@@ -77,6 +127,7 @@ export const FREQUENCY_PRESETS: ReadonlyArray<{ every: number; unit: Unit }> = [
   { every: 6, unit: 'month' },
   { every: 1, unit: 'year' },
   { every: 2, unit: 'year' },
+  { every: 3, unit: 'year' },
 ];
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;

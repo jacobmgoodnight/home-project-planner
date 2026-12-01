@@ -2,8 +2,11 @@ import { isDateString } from './dates.ts';
 
 /** Marks files and stored documents written by this app. */
 export const APP_ID = 'home-project-planner';
-/** Versions 1–3 were the original app's snapshot format; 4 is the rebuilt app. */
-export const DATA_VERSION = 4;
+/**
+ * Versions 1–3 were the original app's format (not read by this app). 4 was the first
+ * rebuilt format; 5 adds home info, supplies, costs, fixed schedules and the home profile.
+ */
+export const DATA_VERSION = 5;
 
 export const UNITS = ['day', 'week', 'month', 'year'] as const;
 export type Unit = (typeof UNITS)[number];
@@ -13,6 +16,36 @@ export interface Completion {
   /** Local calendar date (YYYY-MM-DD) the task was done. */
   date: string;
   note?: string;
+  /** What it cost, in whole cents. */
+  costCents?: number;
+}
+
+/** Things a home may have; used to suggest the right jobs. */
+export const FEATURES = ['lawn', 'gutters', 'garage', 'fireplace', 'pool', 'sump', 'softener', 'septic', 'well'] as const;
+export type Feature = (typeof FEATURES)[number];
+export const GRASS_TYPES = ['cool', 'warm'] as const;
+export type Grass = (typeof GRASS_TYPES)[number];
+
+export interface HomeProfile {
+  features: Feature[];
+  /** Lawn grass type, which decides the lawn feeding plan. */
+  grass?: Grass;
+}
+
+/** Something in the home worth keeping details about: an appliance, a system, paint colors. */
+export interface HomeItem {
+  id: string;
+  name: string;
+  icon: string;
+  model: string;
+  serial: string;
+  /** YYYY-MM-DD */
+  warrantyUntil?: string;
+  /** Manual or product page. */
+  link: string;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface Task {
@@ -33,6 +66,17 @@ export interface Task {
   dueDate?: string;
   /** Which suggestion this task was created from, if any. */
   starterId?: string;
+  /**
+   * When set, the task keeps fixed dates (this date plus whole intervals) instead of
+   * counting from the last completion — for seasonal jobs like lawn feeding.
+   */
+  anchorDate?: string;
+  /** What to buy for it, e.g. "16×25×1 MERV 8 filter". */
+  supply?: string;
+  /** Spares on hand; used up one per completion. Undefined when not tracked. */
+  spares?: number;
+  /** The home item this job is for. */
+  itemId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -41,6 +85,8 @@ export interface HomeData {
   app: typeof APP_ID;
   version: typeof DATA_VERSION;
   tasks: Task[];
+  items: HomeItem[];
+  profile?: HomeProfile;
 }
 
 export const LIMITS = {
@@ -52,12 +98,16 @@ export const LIMITS = {
   every: 999,
   history: 5000,
   tasks: 2000,
+  items: 1000,
+  short: 200,
+  spares: 999,
+  costCents: 100_000_000,
 } as const;
 
 export const DEFAULT_ICON = '🔧';
 
 export function emptyData(): HomeData {
-  return { app: APP_ID, version: DATA_VERSION, tasks: [] };
+  return { app: APP_ID, version: DATA_VERSION, tasks: [], items: [] };
 }
 
 export function newId(): string {
@@ -119,6 +169,11 @@ export interface TaskDraft {
   notes?: string;
   link?: string;
   starterId?: string;
+  /** Fixed schedule starting on this date (see Task.anchorDate). */
+  anchorDate?: string;
+  supply?: string;
+  spares?: number;
+  itemId?: string;
 }
 
 /** "unknown" means the user isn't sure or never did it: the task starts out due today. */
@@ -139,7 +194,17 @@ export function createTask(draft: TaskDraft, lastDone: LastDone, today: string, 
     updatedAt: stamp,
   };
   if (draft.starterId) task.starterId = draft.starterId;
-  if (lastDone.kind === 'date' && isDateString(lastDone.date)) {
+  const supply = draft.supply?.trim();
+  if (supply) task.supply = supply.slice(0, LIMITS.short);
+  if (isValidSpares(draft.spares)) task.spares = draft.spares;
+  if (draft.itemId) task.itemId = draft.itemId;
+  if (draft.anchorDate && isDateString(draft.anchorDate)) {
+    // Fixed schedule: the first due date is the anchor itself.
+    task.anchorDate = draft.anchorDate;
+    if (lastDone.kind === 'date' && isDateString(lastDone.date) && lastDone.date <= today) {
+      task.history = [{ id: newId(), date: lastDone.date }];
+    }
+  } else if (lastDone.kind === 'date' && isDateString(lastDone.date)) {
     task.history = [{ id: newId(), date: lastDone.date > today ? today : lastDone.date }];
   } else {
     task.dueDate = today;
@@ -147,14 +212,32 @@ export function createTask(draft: TaskDraft, lastDone: LastDone, today: string, 
   return task;
 }
 
-/** Records a completion. A completion at least as recent as the last one restarts the schedule. */
-export function completeTask(task: Task, date: string, now: Date = new Date(), note?: string): Task {
+export function isValidSpares(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= LIMITS.spares;
+}
+
+export function isValidCost(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= LIMITS.costCents;
+}
+
+export interface CompletionDetails {
+  note?: string;
+  costCents?: number;
+}
+
+/**
+ * Records a completion. A completion at least as recent as the last one restarts the
+ * schedule, and a tracked spare is used up.
+ */
+export function completeTask(task: Task, date: string, now: Date = new Date(), details: CompletionDetails = {}): Task {
   const latest = lastDoneDate(task);
   const entry: Completion = { id: newId(), date };
-  const trimmed = note?.trim();
+  const trimmed = details.note?.trim();
   if (trimmed) entry.note = trimmed.slice(0, LIMITS.note);
+  if (isValidCost(details.costCents) && details.costCents > 0) entry.costCents = details.costCents;
   const next: Task = { ...task, history: [entry, ...task.history], updatedAt: now.toISOString() };
   if (latest === null || date >= latest) delete next.dueDate;
+  if (next.spares !== undefined && next.spares > 0) next.spares -= 1;
   return next;
 }
 
@@ -175,6 +258,14 @@ export interface TaskChanges {
   link?: string;
   /** A date pins the next due date; null removes a pinned date. */
   dueDate?: string | null;
+  /** A date switches to a fixed schedule from that date; null goes back to counting from the last completion. */
+  anchorDate?: string | null;
+  /** Empty string removes the supply. */
+  supply?: string;
+  /** null stops tracking spares. */
+  spares?: number | null;
+  /** Empty string unlinks the item. */
+  itemId?: string;
 }
 
 export function updateTask(task: Task, changes: TaskChanges, now: Date = new Date()): Task {
@@ -187,8 +278,69 @@ export function updateTask(task: Task, changes: TaskChanges, now: Date = new Dat
   if (changes.link !== undefined && isValidLink(changes.link)) next.link = changes.link;
   if (changes.dueDate === null) delete next.dueDate;
   else if (changes.dueDate !== undefined && isDateString(changes.dueDate)) next.dueDate = changes.dueDate;
+  if (changes.anchorDate === null) delete next.anchorDate;
+  else if (changes.anchorDate !== undefined && isDateString(changes.anchorDate)) {
+    if (changes.anchorDate !== task.anchorDate) delete next.dueDate;
+    next.anchorDate = changes.anchorDate;
+  }
+  if (changes.supply !== undefined) {
+    const supply = changes.supply.trim().slice(0, LIMITS.short);
+    if (supply) next.supply = supply;
+    else delete next.supply;
+  }
+  if (changes.spares === null) delete next.spares;
+  else if (isValidSpares(changes.spares)) next.spares = changes.spares;
+  if (changes.itemId !== undefined) {
+    if (changes.itemId) next.itemId = changes.itemId;
+    else delete next.itemId;
+  }
   return next;
 }
+
+/** Adds bought spares (or sets a count when spares weren't tracked yet). */
+export function addSpares(task: Task, count: number, now: Date = new Date()): Task {
+  const total = Math.min(LIMITS.spares, Math.max(0, (task.spares ?? 0) + count));
+  return { ...task, spares: total, updatedAt: now.toISOString() };
+}
+
+export interface ItemDraft {
+  name: string;
+  icon: string;
+  model?: string;
+  serial?: string;
+  warrantyUntil?: string;
+  link?: string;
+  notes?: string;
+}
+
+export function createItem(draft: ItemDraft, now: Date = new Date()): HomeItem {
+  const stamp = now.toISOString();
+  return applyItemDraft({ id: newId(), name: '', icon: DEFAULT_ITEM_ICON, model: '', serial: '', link: '', notes: '', createdAt: stamp, updatedAt: stamp }, draft, now);
+}
+
+export function updateItem(item: HomeItem, draft: ItemDraft, now: Date = new Date()): HomeItem {
+  return applyItemDraft(item, draft, now);
+}
+
+function applyItemDraft(item: HomeItem, draft: ItemDraft, now: Date): HomeItem {
+  const next: HomeItem = {
+    ...item,
+    name: cleanName(draft.name) || item.name,
+    icon: draft.icon || item.icon,
+    model: (draft.model ?? item.model).trim().slice(0, LIMITS.short),
+    serial: (draft.serial ?? item.serial).trim().slice(0, LIMITS.short),
+    link: draft.link !== undefined && isValidLink(draft.link) ? draft.link : item.link,
+    notes: (draft.notes ?? item.notes).slice(0, LIMITS.notes),
+    updatedAt: now.toISOString(),
+  };
+  if (draft.warrantyUntil !== undefined) {
+    if (isDateString(draft.warrantyUntil)) next.warrantyUntil = draft.warrantyUntil;
+    else delete next.warrantyUntil;
+  }
+  return next;
+}
+
+export const DEFAULT_ITEM_ICON = '🏠';
 
 // ---------------------------------------------------------------------------
 // Validation of stored documents and backup files. Anything unexpected is rejected
@@ -208,12 +360,23 @@ function parseCompletion(raw: unknown): Completion | null {
     if (typeof raw.note !== 'string' || raw.note.length > LIMITS.note) return null;
     if (raw.note) entry.note = raw.note;
   }
+  if (raw.costCents !== undefined) {
+    if (!isValidCost(raw.costCents)) return null;
+    if (raw.costCents > 0) entry.costCents = raw.costCents;
+  }
   return entry;
 }
+
+const isShortText = (value: unknown): value is string => typeof value === 'string' && value.length <= LIMITS.short;
 
 export function parseTask(raw: unknown): Task | null {
   if (!isObject(raw)) return null;
   const { id, name, icon, every, unit, notes = '', link = '', history = [], dueDate, starterId, createdAt, updatedAt } = raw;
+  const { anchorDate, supply, spares, itemId } = raw;
+  if (anchorDate !== undefined && !isDateString(anchorDate)) return null;
+  if (supply !== undefined && !isShortText(supply)) return null;
+  if (spares !== undefined && !isValidSpares(spares)) return null;
+  if (itemId !== undefined && !isId(itemId)) return null;
   if (!isId(id) || typeof name !== 'string' || !cleanName(name) || name.length > LIMITS.name) return null;
   if (typeof icon !== 'string' || icon.length === 0 || icon.length > LIMITS.icon) return null;
   if (!isValidEvery(every) || !UNITS.includes(unit as Unit)) return null;
@@ -244,12 +407,43 @@ export function parseTask(raw: unknown): Task | null {
   };
   if (typeof dueDate === 'string') task.dueDate = dueDate;
   if (typeof starterId === 'string') task.starterId = starterId;
+  if (typeof anchorDate === 'string') task.anchorDate = anchorDate;
+  if (typeof supply === 'string' && supply.trim()) task.supply = supply.trim();
+  if (typeof spares === 'number') task.spares = spares;
+  if (typeof itemId === 'string') task.itemId = itemId;
   return task;
 }
 
-/** Returns a clean copy of a stored document or backup, or null if anything is invalid. */
+export function parseItem(raw: unknown): HomeItem | null {
+  if (!isObject(raw)) return null;
+  const { id, name, icon, model = '', serial = '', warrantyUntil, link = '', notes = '', createdAt, updatedAt } = raw;
+  if (!isId(id) || typeof name !== 'string' || !cleanName(name) || name.length > LIMITS.name) return null;
+  if (typeof icon !== 'string' || icon.length === 0 || icon.length > LIMITS.icon) return null;
+  if (!isShortText(model) || !isShortText(serial)) return null;
+  if (warrantyUntil !== undefined && !isDateString(warrantyUntil)) return null;
+  if (typeof link !== 'string' || !isValidLink(link)) return null;
+  if (typeof notes !== 'string' || notes.length > LIMITS.notes) return null;
+  if (!isStamp(createdAt) || !isStamp(updatedAt)) return null;
+  const item: HomeItem = { id, name: cleanName(name), icon, model, serial, link, notes, createdAt, updatedAt };
+  if (typeof warrantyUntil === 'string') item.warrantyUntil = warrantyUntil;
+  return item;
+}
+
+function parseProfile(raw: unknown): HomeProfile | null {
+  if (!isObject(raw) || !Array.isArray(raw.features)) return null;
+  if (!raw.features.every((f) => FEATURES.includes(f as Feature))) return null;
+  if (raw.grass !== undefined && !GRASS_TYPES.includes(raw.grass as Grass)) return null;
+  const profile: HomeProfile = { features: [...new Set(raw.features as Feature[])] };
+  if (raw.grass !== undefined) profile.grass = raw.grass as Grass;
+  return profile;
+}
+
+/**
+ * Returns a clean copy of a stored document or backup, or null if anything is invalid.
+ * Version 4 documents are upgraded: they simply had no items, profile or new task fields.
+ */
 export function parseData(raw: unknown): HomeData | null {
-  if (!isObject(raw) || raw.app !== APP_ID || raw.version !== DATA_VERSION || !Array.isArray(raw.tasks)) return null;
+  if (!isObject(raw) || raw.app !== APP_ID || (raw.version !== 4 && raw.version !== DATA_VERSION) || !Array.isArray(raw.tasks)) return null;
   if (raw.tasks.length > LIMITS.tasks) return null;
   const tasks: Task[] = [];
   for (const item of raw.tasks) {
@@ -258,5 +452,23 @@ export function parseData(raw: unknown): HomeData | null {
     tasks.push(task);
   }
   if (new Set(tasks.map((task) => task.id)).size !== tasks.length) return null;
-  return { app: APP_ID, version: DATA_VERSION, tasks };
+  const rawItems = raw.version === 4 ? [] : raw.items;
+  if (!Array.isArray(rawItems) || rawItems.length > LIMITS.items) return null;
+  const items: HomeItem[] = [];
+  for (const entry of rawItems) {
+    const item = parseItem(entry);
+    if (!item) return null;
+    items.push(item);
+  }
+  if (new Set(items.map((item) => item.id)).size !== items.length) return null;
+  // A link to an item that no longer exists is dropped rather than rejected.
+  const itemIds = new Set(items.map((item) => item.id));
+  for (const task of tasks) if (task.itemId && !itemIds.has(task.itemId)) delete task.itemId;
+  const data: HomeData = { app: APP_ID, version: DATA_VERSION, tasks, items };
+  if (raw.version === DATA_VERSION && raw.profile !== undefined) {
+    const profile = parseProfile(raw.profile);
+    if (!profile) return null;
+    data.profile = profile;
+  }
+  return data;
 }
