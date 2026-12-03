@@ -1,135 +1,93 @@
 # Home Project Planner
 
-**A local-first, installable home dashboard for projects, maintenance, equipment, repair decisions and household spending.**
+**A simple home maintenance app: it remembers the recurring jobs that keep your home running and tells you what's due.**
 
-[**Open the live app**](https://jacobmgoodnight.github.io/home-project-planner/) · [Roadmap](ROADMAP.md) · [Browser acceptance checklist](docs/QA.md) · [Data model](docs/DATA_MODEL.md)
+[Open the app](https://jacobmgoodnight.github.io/home-project-planner/) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Data model](docs/DATA_MODEL.md) · [Testing checklist](docs/QA.md)
 
-The goal is to make the next useful household task obvious—not to build an elaborate project-management system. You can use the app without an account. **Optional, private household sync** is available if you sign in and explicitly connect your household.
+Version 2 is a ground-up rebuild of the original planner. The original tried to do everything at once (projects, budgets, equipment, sync) and was hard to use day to day. Version 2 starts with the part you use most, recurring maintenance, and keeps it to one screen.
 
-## Start here
+## How it works
 
-1. Open the [app](https://jacobmgoodnight.github.io/home-project-planner/) on Windows, iPhone or another supported browser. Add it to your Home Screen/desktop for an app-like experience.
-2. Open **Today → Guided setup** to choose the equipment and household routines you actually use. Nothing is prepopulated as owned, serviced or due.
-3. Use **Quick add** for a project, a project step or a maintenance task.
-4. On **Maintenance → Equipment**, save model numbers, warranty dates, label photos and manuals. Link equipment to maintenance routines and replacement parts.
-5. Create a **Backup & data → Download backup** before importing or overwriting anything.
-6. For optional computer–phone sync, follow [Set up household sync](#set-up-household-sync).
+1. **Tell it what your home has**: lawn (and grass type), gutters, garage door opener, fireplace, pool, sump pump, water softener, septic tank, well water. That decides which jobs are suggested.
+2. **Pick your jobs.** *Replace HVAC air filter (every month)* and *Replace fridge water filter (every 4 months)* are always checked, as is everything tied to what you said your home has. Uncheck anything you don't want, add others with one tap, and change how often each one repeats.
+3. **Say when you last did each one**: *Today*, a date, or *Not sure*. If you're not sure, the job shows as due today so you can go check it. Seasonal jobs skip this and start on their next seasonal date.
+4. **Tap the circle when you've done a job.** It moves to its next due date. Tap it again the same day to undo, or use *Undo* on the message that pops up.
 
-The main navigation intentionally has **four destinations**: **Today**, **Projects**, **Maintenance**, and **Backup & data**. Detailed tools are grouped inside them rather than scattered across more tabs.
+The home screen groups jobs into **Due now** (overdue or due today), **Coming up** (next 7 days) and **Later**. Tap a job to see its details, where you can:
 
-### Reliability & usability release — October 29, 2026
+- **Log details**: record the date, **what it cost** and a note.
+- **Snooze** (or **Change date** if it isn't due yet): push it to tomorrow, 3 days, a week, 2 weeks or a date you choose.
+- See its **history**, remove an entry logged by mistake, and read a short **tip** (built-in jobs only).
+- Track **what you need** (e.g. "16×25×1 MERV 8 filter") and how many spares you have. Doing the job uses one up.
+- See the **home info** it's linked to, such as the furnace's model number and warranty date.
+- **Edit** the name, icon, schedule, supply, linked home info, notes and a reorder link, or **delete** the job (with undo).
+- **Calendar**: download this job as a repeating calendar event with an alert.
 
-This release follows a focused app audit ([pull request](https://github.com/jacobmgoodnight/home-project-planner/pull/1)):
+### Lawn plan
 
-- **Your other apps' caches are protected.** The service worker now cleans up only Home Project Planner cache versions and intercepts only this app's scoped resources; offline app loading is preserved.
-- **"Saved locally" means the latest write committed.** Consecutive edits are serialized with revision-aware status, a visible Retry save action on failure and a browser-close warning when there are unsaved changes.
-- **Cloud conflicts no longer silently overwrite records.** When both devices changed, auto-sync pauses, shows which projects/maintenance/equipment differ and lets you download local and cloud JSON copies before explicitly choosing one. Cloud restores are committed locally before the cloud version is marked accepted.
-- **Global search** from the existing header finds project actions, equipment model/serial numbers, maintenance, part SKUs and attachment names entirely on-device.
-- **Simpler everyday workflow:** the project Plan screen foregrounds name, date, next action and status; ranking and other advanced details are collapsible. Today groups optional unscheduled routines and actual supply shortages under one expandable section.
-- **Guided setup** offers optional first due dates, adjustable month intervals, equipment links and real part/size details. Leaving those fields blank never invents service history.
-- **Safer backups:** before replacing/clearing a local workspace or loading demo data, the app saves one recoverable previous copy in IndexedDB. This is not a substitute for exported backups and it can fail if the device is out of storage; when it fails the destructive action is cancelled.
-- **Project filter/dependencies:** "Under $100" considers known remaining estimates without requiring a set budget; unestimated projects aren't incorrectly declared free. Circular dependencies are prevented.
+If you have a lawn, pick your grass type and the suggestions include a yearly feeding plan:
 
-No new top-level navigation sections, Supabase migrations, or cloud-schema changes were introduced. [Changelog](CHANGELOG.md) lists verification and remaining limitations.
-
-## What it does
-
-| Where | Capabilities |
+| Cool-season (fescue, bluegrass, ryegrass) | Warm-season (Bermuda, zoysia, St. Augustine, centipede) |
 | --- | --- |
-| **Today** | Maintenance needing attention, project steps due within a week, short unblocked projects, opt-in guided setup, device reminders and an on-demand weekly recap. Expand the older financial overview only when needed. |
-| **Projects** | Category/status, due dates, priority overrides, checklists, dependencies, images/PDFs, budget/actuals/forecast, materials, quotes and repair-vs-replace financing comparisons. |
-| **Maintenance → Upcoming & supplies** | Actual due dates (30/60-day view), hour/mileage triggers, low-stock thresholds, shopping list and optional iCalendar (.ics) export. |
-| **Maintenance → All routines** | Recurring interval presets (including opt-in seasonal checklists), editable schedules, reviewed service completion, service costs, receipts and optional parts-stock deductions. |
-| **Maintenance → History & spending** | Service history and actual recorded maintenance costs by year, month and equipment. |
-| **Maintenance → Equipment / Home reference** | Model, serial, location, warranty, label photos, user-supplied manuals, replacement SKUs and receipts, searchable locally. Camera capture and printable QR equipment labels are optional. |
-| **Backup & data** | Private JSON backup/export, guarded restore, merge of *new* record IDs, and optional authenticated household sync and invitation management. |
+| Crabgrass preventer · around Mar 20 | Crabgrass preventer · around Mar 1 |
+| Light spring feeding · around May 1 | Spring feeding · around Apr 20 |
+| Fall feeding (the big one) · around Sep 5 | Summer feeding · around Jun 20 |
+| Aerate & overseed · around Sep 15 | Last feeding · around Sep 1 |
+| Winterizer · around Nov 1 | |
 
-### Important behavior
+Both include *Service lawn mower* around Mar 1. Dates follow common guidance (soil temperature cues are in each job's tip). Edit them for your area.
 
-- A maintenance preset does not invent a last-service date, purchase, appliance model, or initial due date. You choose the first due date. The app uses true calendar-month intervals (or day/usage intervals when configured).
-- **Done today** is a guided service log: review actual date, cost, notes, usage, receipt and parts used. Stock changes **only** if you explicitly select the deduction option. Restocking is a separate confirmed action.
-- A low-stock reminder requires a **minimum on-hand quantity you set**. Product URLs/stores/prices are user-entered; no orders are placed.
-- An annual maintenance total shows service payments entered under Maintenance, not necessarily all household spending. You might also log the same payment as a Project expense; **do not add the two totals together**.
-- Calendar export creates a **one-time .ics snapshot** of *future* scheduled maintenance dates (with a one-day reminder). It does not create a live calendar subscription or remove earlier imported events after a service is completed. Re-export and update calendar events as needed.
-- With permission, supported browsers can show one due-item reminder per day **when you open the app**. There is no background push while the PWA is closed. The weekly recap is generated on the device and manually copied/shared, not automatically emailed.
-- QR equipment labels request an image from the optional external goQR service and include only the public app URL and an opaque equipment ID. They **do not include** household names, serials, or model numbers. The destination device needs the corresponding data before the QR link can display the record.
+### Order ahead
 
-## Set up household sync
+Give a job a supply and leave its spares at 0, and an **Order ahead** card appears on the home screen 3 weeks before it's due, with **Buy** (your reorder link) and **Got it** (adds a spare). Doing the job uses up a spare, so the reminder comes back next time you're out.
 
-**Current state:** The approved Supabase backend, app configuration and private `hpp_*` tables are deployed. The database permission checks and CI build passed. **A real owner/member login, two-device transfer, and offline-conflict test have not yet been completed**; don't treat production multi-device operation as field-verified until you do this.
+### Home info and costs
 
-The general Supabase project `rwqclcpmtuebxndadkxv` is shared with other applications by owner approval because the free organization reached its two-active-project limit. All Home Project Planner database objects have their own `hpp_*` names. This app includes **only a publishable browser key**—never a service-role or secret key—and does not alter the other apps' tables.
+- **Menu → Home info**: appliances and anything else worth remembering: model, serial, warranty date, manual link and notes such as paint color codes. Link jobs to them from the job's edit form.
+- **Menu → Costs**: what you've logged per year, with a total and a breakdown by job.
 
-1. **On your main computer:** open **Backup & data**, download a JSON backup and verify it is saved.
-2. Open **Optional household sync** (below the backup tools), create an email/password account or sign in, then create a household. Email verification may be required.
-3. Choose **Review cloud → Upload this device as starting copy** for an empty new household. Review the confirmation. Enable automatic sync once the starting copy has been uploaded.
-4. **On your phone:** open the same app and sign in with the *same account*. Before replacing phone-only records, export a phone backup. Select your household, review the cloud copy and choose **Use cloud copy on this device**. Then enable sync.
-5. Make a small test change on one device, keep the app open and online, use **Sync now** or reopen/check the other app, and confirm the change appears. Test reversing the direction before relying on sync.
-6. To share with another adult, the household owner can generate a one-use seven-day invitation under **Household sharing and invitations**. The other person signs up/signs in and redeems the code. Owners can revoke future cloud access.
+### Scheduling rules
 
-**Sync is not instantaneous:** the app checks approximately once per minute while open, and when the browser becomes visible/reconnects. Offline edits stay in local IndexedDB and synchronize later. If the cloud and local copies changed independently, synchronization flags the conflict; **there is no automatic per-field conflict merge**. Export both copies and explicitly choose which to keep. Revoking household access cannot erase files already downloaded by another member.
+- Next due = most recent completion + the repeat interval. Months are calendar months: Jan 31 + 1 month is Feb 28 (or 29).
+- A snoozed or manually changed date overrides that until the job is next completed.
+- Logging an *older* completion never moves a snoozed date.
+- **Same dates every time** (seasonal jobs, set in the edit form): the job keeps its calendar dates. A completion counts for the nearest scheduled date, so feeding the lawn on Apr 20 for an Apr 1 date is still next due Apr 1 next year.
+- A job with no history and no chosen date is due today.
 
-**Safety:** Loading the fictional demo, clearing a local workspace or replacing it with a JSON backup intentionally *pauses and disconnects this device's automatic sync* so those changes cannot unexpectedly replace the shared household. Review the cloud copy again before re-enabling sync. No local records are uploaded merely by visiting the app or signing in.
+## Calendar reminders
 
-If an email verification link returns to a different application, the shared Supabase project's **Authentication → URL Configuration → Redirect URLs** may need this exact entry added without removing existing app entries:
+**Menu → Add to calendar** turns jobs into repeating all-day events in your phone's or computer's calendar. Each event starts on the job's next due date and has an alert at **9 AM on the day** or **6 PM the day before**. You get reminders even when the app is closed. Each job's details also have a **Calendar** button for adding just that one.
 
-`https://jacobmgoodnight.github.io/home-project-planner/`
+It's a snapshot. Your calendar doesn't know when you mark a job done in the app, so if you do one late its calendar dates stay where they were. Add it again after a big change. Google Calendar ignores alerts in imported files and uses its own default notifications.
 
-### Privacy and backup limits
+## Your data
 
-- Unsynced data lives in **browser IndexedDB**; GitHub Pages only hosts static files. When you enable household sync, the household JSON snapshot (including embedded attachments) is sent over HTTPS to Supabase, visible only to authenticated household members under its access rules.
-- **Export JSON regularly**, even with sync enabled. A shared live snapshot is not a historical backup or undo system. Browser cleanup and iOS storage eviction can erase the local copy.
-- JSON exports contain household records, photos, receipts and potentially serial numbers. Keep exports private; **never commit exports or credentials to this public repository**.
-- The import limit is **60 MB** and the cloud snapshot limit is about **20 MB** in serialized JSON. Incoming images can be up to 15 MB before resizing (up to 1400 pixels on the longest side); PDFs must be at most 2 MB. These are practical limits, not a guarantee your device has enough free storage.
-- Because this app shares `jacobmgoodnight.github.io` with other Pages apps, scripts served on other paths share the same **browser origin** and can potentially access local site data and session tokens. Only host trusted apps there; use a dedicated origin/domain if stronger browser isolation becomes necessary.
-- No bank account access, automatic purchases, analytics service, AI-generated prices, or unrequested imports from other apps.
+- Everything is stored **on this device only**, in the browser's IndexedDB. Nothing is sent anywhere, and there's no account or tracking. Version 2 doesn't read the original app's data.
+- Use **Menu → Back up to a file** now and then, and before switching phones. A backup includes jobs, history, costs, home info and your home profile. **Restore from a file** replaces everything on this device after asking you to confirm, and can be undone right after.
+- **iPhone:** add the app to your Home Screen (Share → Add to Home Screen). Safari may clear stored data for websites you haven't visited recently. Home Screen apps are counted separately, so their data stays as long as you keep using them. The app shows a dismissible tip about this.
+- The app works offline once it has loaded.
+- The app shares the `jacobmgoodnight.github.io` origin with other GitHub Pages apps, so scripts from those apps could read its local data. Only host trusted apps there.
 
-## Cost and priority calculations
+## Development
 
-Project money is recorded in **integer USD cents**.
-
-- **Actual spent**: entered project expenses.
-- **Unpaid materials**: estimated quantity × user-entered unit price for materials not marked purchased.
-- **Committed**: explicitly agreed future costs not yet paid.
-- **Future estimates**: unpaid materials, labor estimate and uncommitted future costs.
-- **Contingency**: a user-set percentage applied to unpaid committed and estimated amounts.
-- **Forecast**: actual spent + commitments + future estimates + contingency.
-- **Budget remaining (cash)**: budget − actual spent; **forecast headroom**: budget − forecast.
-
-Quotes and "material purchased" flags are references and **do not automatically create an actual expense**. Repair/replace financing uses a standard fixed-rate amortizing payment calculation, including 0% APR handling, and keeps cash paid today separate from financed principal. Estimates are not lending offers or professional repair/safety advice.
-
-Project prioritization uses explainable urgency, importance, financial impact, target dates, dependencies, budget and effort. The manual **Do first / Automatic / Do later** setting overrides calculated order; no AI ranking or outside data collection is required.
-
-## Maintenance starter guidance
-
-The app offers household checklist suggestions, not manufacturer-specific requirements. A monthly HVAC-filter check, user-preferred four-month refrigerator water-filter routine, smoke/CO tests, and seasonal tasks may be useful, but follow the actual equipment instructions. [ENERGY STAR](https://www.energystar.gov/saveathome/heating-cooling) discusses air filter checks, [GE](https://products.geappliances.com/appliance/gea-support-search-content?contentId=21284) describes common water-filter timing, and [USFA](https://www.usfa.fema.gov/prevention/home-fires/prepare-for-fire/smoke-alarms/index.html) addresses smoke alarms.
-
-## Development and deployment
-
-Requires **Node.js 22+** and npm.
+Requires **Node.js 22.6+** (tests use Node's built-in TypeScript type stripping) and npm.
 
 ```bash
 npm install
-npm run dev
-npm run check
+npm run dev      # local dev server
+npm run check    # unit tests + TypeScript + production build
 ```
 
-Production build: `npm run build`. The GitHub Pages build uses `GITHUB_PAGES=true` (configured in `.github/workflows/verify-deploy.yml`).
+The GitHub Actions workflow (`.github/workflows/verify-deploy.yml`) runs the tests, type check and build on pull requests, and deploys to GitHub Pages on pushes to `main`.
 
-The existing GitHub Actions workflow runs unit tests, logic type-checking, the TypeScript/Vite production build and a GitHub Pages deployment. Check the [latest Actions runs](https://github.com/jacobmgoodnight/home-project-planner/actions) for the actual published revision. The repository includes fictional demo data only; choose **Backup & data → Load demo workspace** to opt into it.
+### Project layout
 
-### Architecture
-
-- **React 19 / TypeScript / Vite 6** for the static installable app; browser **IndexedDB** for local persistence.
-- `src/types.ts` and `src/storage.ts`: **v3** snapshot model and validated v1/v2/v3 import migration.
-- `src/logic.mjs`, `src/home-insights.mjs`, `src/maintenance-enhancements.mjs`, `src/today-calendar.mjs`: domain calculations.
-- `src/App.tsx` and focused components: projects, Today, maintenance, equipment, reference book, backup, and household sync.
-- `src/cloud-client.ts`, `src/HouseholdSync.tsx`: optional Supabase authentication, memberships, revision-guarded snapshot sync and conflict handling.
-- `supabase/home-project-planner.sql`: approved and deployed **`hpp_*`** schema, with row-level security, role checks and owner-only invitation/member management.
-- `public/sw.js`: same-origin app-shell caching for offline use. Sync and external QR image lookup still need network access.
-- `tests/*.test.mjs`: domain tests; [docs/QA.md](docs/QA.md) tracks device and account acceptance tests.
-
-**Current next priority:** verify real cross-device login, data round-trip, and simultaneous offline conflict handling before adding more functionality. See the [roadmap](ROADMAP.md) for the short list.
-## Optional iPhone native preview
-
-An experimental Capacitor iOS integration adds opt-in local scheduled maintenance and warranty notifications while preserving the GitHub Pages web app. Install directly with Xcode and a free Apple Personal Team; provisioning expires after seven days. This is not a TestFlight build and real iPhone behavior is not yet verified. The native app has independent local data, so back up and import your browser projects or carefully confirm optional household sync before using it. See [iPhone installation and test instructions](docs/IOS_FREE_BUILD.md).
+| Path | What's there |
+| --- | --- |
+| `src/lib/` | Pure, tested logic: dates (`dates.ts`), tasks and validation (`model.ts`), scheduling and labels (`schedule.ts`), built-in suggestions and the lawn plan (`starters.ts`), order ahead (`shopping.ts`), costs (`costs.ts`), calendar export (`calendar.ts`), backup files (`backup.ts`), save queue (`saver.ts`) |
+| `src/components/` | UI: task row, task details, add/edit form, suggestions picker (with home profile), order ahead, home info, costs, calendar sheet, menu, modal sheet, toast |
+| `src/App.tsx` | App state, actions and screen layout |
+| `src/storage.ts` | IndexedDB persistence, preferences and file downloads |
+| `public/sw.js` | Offline support, limited to this app's own caches and URL scope |
+| `tests/` | Unit tests (`node --test`) |
+| `supabase/` | Schema used by the previous version's optional sync (still deployed, not used by version 2) |

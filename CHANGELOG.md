@@ -1,5 +1,48 @@
 # Changelog
 
+## 2.2.0 — 2026-12-01 — Home profile, lawn plan, supplies, home info, costs
+
+- **Home profile:** suggestions now start with "What does your home have?" (lawn and grass type, gutters, garage door opener, fireplace, pool, sump pump, water softener, septic tank, well water). Matching jobs are suggested and pre-checked. Adds pool, septic and well-water jobs.
+- **Lawn plan:** yearly feeding plans for cool- and warm-season grass (crabgrass preventer, seasonal feedings, aeration and overseeding, winterizer).
+- **Same dates every time:** a schedule option (used by the lawn plan) where jobs keep their calendar dates instead of counting from when they were last done.
+- **Supplies and order ahead:** each job can name what it needs and track spares. An *Order ahead* card shows 3 weeks before a job is due when no spare is on hand, with *Buy* and *Got it*. Doing the job uses a spare.
+- **Home info:** appliances and other details (model, serial, warranty date, manual link, notes such as paint colors), linkable to jobs.
+- **Costs:** *Log details* records what a job cost. Job details show this year's spending, and *Menu → Costs* totals it by year and job.
+- Data format version 5. Version 4 data and backups are upgraded automatically.
+
+## 2.1.0 — 2026-12-01 — Calendar reminders
+
+- **Add to calendar** (menu) turns chosen jobs into repeating all-day calendar events on their next due dates, with an alert at 9 AM on the day, 6 PM the day before, or none. Each job's details also have a **Calendar** button for adding just that one.
+- Removed the import of the original app's data at the owner's request; old backups are no longer accepted.
+- Messages no longer cover a sheet's buttons.
+
+## 2.0.0 — 2026-12-01 — Rebuilt as a focused maintenance app
+
+A ground-up rebuild. The original app (projects, budgets, equipment, household sync and the iOS preview) is replaced by a simple maintenance app that keeps everything on one screen.
+
+### New
+- One-screen list of recurring jobs: **Due now**, **Coming up**, **Later**. Tap the circle to mark a job done, and tap again the same day to undo.
+- First-run picker with 20 common jobs. *Replace HVAC air filter (every month)* and *Replace fridge water filter (every 4 months)* are pre-checked, and you can change how often each one repeats.
+- "When did you last do it?" step: Today, a date, or Not sure (due today).
+- Job details: done earlier with a note, snooze or change the date, history with removal, tips, notes, reorder link, edit and delete. Every change can be undone.
+- Backup and restore with strict validation. Damaged files are rejected without changing anything.
+- Import from the previous version, either from this device's stored data or from an old backup file. History, notes, part sizes and links come along. The old data is never modified, and you can download a complete copy of it.
+- New icon, light and dark themes, installable PWA, offline support, and the number of jobs due on the app badge and tab title.
+
+### Data
+- New storage: IndexedDB `home-project-planner-v2`, document format version 4 (see `docs/DATA_MODEL.md`).
+- The original `home-project-planner-v1` database is read only. It is never created, written or deleted.
+- The service worker still only touches this app's caches (`hpp-home-project-planner-*` and the original `home-project-planner-v1…v10`).
+
+### Removed for now
+- Projects, budgets, equipment records, attachments and household sync. These may return one at a time (see `ROADMAP.md`). The Supabase `hpp_*` schema is still deployed but unused.
+- The Capacitor iOS preview, which was never verified on a device.
+
+### Verification
+- 30 unit tests covering dates, scheduling, validation, backups, the save queue and old-data conversion.
+- Scripted checks in headless Chromium: first run, done/undo, details, backup/restore, invalid files, old-data import, an upgrade from the old app's service worker on the same URL, offline reload, and 320px, 390px and desktop layouts in light and dark mode.
+- **Not yet checked on a real iPhone or Android phone.** See `docs/QA.md`.
+
 ## 2026-10-29 — Reliability, data safety and practical usability
 
 ### Reliability and security

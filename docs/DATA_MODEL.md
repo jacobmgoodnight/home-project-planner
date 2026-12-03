@@ -1,61 +1,103 @@
-# Data model — current v3
+# Data model — version 5
 
-The browser stores a **single version 3 snapshot** in IndexedDB under database name `home-project-planner-v1` (the IDB name intentionally stays constant through data migrations).
+The app stores one document in IndexedDB:
+
+| | |
+| --- | --- |
+| Database | `home-project-planner-v2` |
+| Object store | `app` |
+| Key | `data` |
+
+The same document, plus an `exportedAt` timestamp, is what **Back up to a file** writes.
 
 ```ts
-interface Database {
-  version: 3;
-  demo: boolean;
-  projects: Project[];
-  maintenance: MaintenanceItem[];
-  equipment: EquipmentItem[];
+interface HomeData {
+  app: 'home-project-planner'; // identifies files written by this app
+  version: 5;                  // 4 is upgraded on load; 1–3 were the original app's formats
+  tasks: Task[];
+  items: HomeItem[];
+  profile?: HomeProfile;
+}
+
+interface Task {
+  id: string;            // UUID
+  name: string;          // 1–120 characters
+  icon: string;          // an emoji
+  every: number;         // whole number, 1–999
+  unit: 'day' | 'week' | 'month' | 'year';
+  notes: string;         // up to 5,000 characters
+  link: string;          // '' or an http(s) URL (e.g. where to reorder)
+  history: Completion[]; // any order; the newest date is the "last done"
+  dueDate?: string;      // YYYY-MM-DD: a chosen next due date (see below)
+  anchorDate?: string;   // YYYY-MM-DD: fixed schedule ("same dates every time") starting here
+  supply?: string;       // what to buy, up to 200 characters
+  spares?: number;       // 0–999 on hand; undefined = not tracked
+  itemId?: string;       // linked HomeItem
+  starterId?: string;    // which built-in suggestion it came from
+  createdAt: string;     // ISO timestamp
+  updatedAt: string;     // ISO timestamp
+}
+
+interface Completion {
+  id: string;
+  date: string;       // YYYY-MM-DD, the user's local calendar date
+  note?: string;      // up to 1,000 characters
+  costCents?: number; // whole cents, 1 – 100,000,000
+}
+
+interface HomeItem {
+  id: string;
+  name: string;
+  icon: string;
+  model: string;           // up to 200 characters
+  serial: string;          // up to 200 characters
+  warrantyUntil?: string;  // YYYY-MM-DD
+  link: string;            // manual or product page
+  notes: string;           // e.g. paint color codes
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface HomeProfile {
+  features: ('lawn' | 'gutters' | 'garage' | 'fireplace' | 'pool' | 'sump' | 'softener' | 'septic' | 'well')[];
+  grass?: 'cool' | 'warm';
 }
 ```
 
-## Projects
+## Next due date
 
-Each project has a stable UUID, category, status, timestamps, priority scoring factors/override, target date, dependency IDs, next action, estimated hours, budget/forecast inputs, and arrays of tasks, materials, actual expenses, future costs, quotes, repair/replace options and attachments.
+`schedule.ts#nextDueDate` decides when a task is next due:
 
-Money values are stored as **integer USD cents**. An entered expense is actual spending; a quote, unpurchased material or future cost is not actual spending. Project and maintenance cost logs are independent and may refer to the same payment.
+1. If `dueDate` is set, it wins. It is set when a task is created as "Not sure" (due the day it was added), and by **Snooze** or **Change date**.
+2. With `anchorDate` (a fixed schedule), the scheduled dates are `anchorDate` plus whole intervals. The latest completion counts for the scheduled date nearest to it, and the task is due on the following one. With no history, it's due on `anchorDate`.
+3. Otherwise, the latest completion date plus the interval. Months and years are calendar months, clamped to the end of shorter months (Aug 31 + 4 months = Dec 31, Oct 31 + 4 months = Feb 28).
+4. Otherwise (no history and no dates), the task is due today.
 
-## Maintenance
+Recording a completion **on or after the latest completion** clears `dueDate`, so the normal schedule takes over. Logging an older date leaves a snooze in place.
 
-Each maintenance record has a stable ID, optional `equipmentId` and `projectId`, a category and free-text asset/model, a configurable day/month/hour interval, optional user-entered first due date, warranty date, optional starter-template key, and service entries.
+Dates are local calendar dates, and arithmetic runs on whole UTC days, so time zones and daylight saving changes never shift a date.
 
-A service entry stores the actual date, optional hours/mileage, recorded cost, notes, and optionally selected used supplies, whether on-hand stock was deducted, and a local photo/PDF receipt.
+Completing a task with tracked `spares` uses up one (never below 0).
 
-Replacement supplies track name, dimensions, SKU, quantity per service, on-hand stock, optional user-selected minimum stock, entered unit price, store, product link and notes. No service automatically logs purchase spending; inventory deduction is a separate explicit choice.
+## Order ahead
 
-## Equipment
+`shopping.ts#shoppingList` lists tasks that have a `supply`, have no spares on hand (0 or untracked), and are due within 21 days.
 
-Equipment entries carry stable IDs, name, room/location, manufacturer, model, serial number, purchase date, warranty expiry, notes, up to five compressed label photos, and optional locally saved PDF/image manuals. Maintenance tasks refer to equipment by ID and are unlinked (not deleted) when an equipment entry is removed.
+## Validation
 
-All attachment records contain an ID, display name, MIME type, data URL and date. Embedded attachment content can increase JSON/cloud snapshot size considerably.
+`model.ts#parseData` checks every field and limit above, plus unique task, item and completion IDs. A task linked to an item that doesn't exist loses the link instead of failing. Unknown fields are dropped. A file with any invalid task is rejected as a whole, so a damaged backup can't partly replace good data. Version 4 documents are upgraded (no items or profile). A file whose version is newer than 5 gets a "made by a newer version" message.
 
-## Migration and transfer
+## Calendar export
 
-`src/maintenance-support.mjs` upgrades valid **v1 → v2 → v3** and **v2 → v3** snapshots. Current imports validate the resulting v3 snapshot, including links to existing equipment IDs. JSON backups can be up to 60 MB at import; current cloud snapshots are limited to around 20 MB.
+**Add to calendar** writes an iCalendar (`.ics`) file. It isn't stored. Each task becomes:
 
-Manual JSON transfer supports **replace all** or **merge only records with new root IDs**. Existing records with matching IDs are not automatically merged or overwritten; conflicts are reported. This is not a full record-level reconciliation algorithm.
+| Property | Value |
+| --- | --- |
+| `UID` | `<task id>@home-project-planner` |
+| `DTSTART` / `DTEND` | all-day, on the next due date (today if overdue) |
+| `RRULE` | `FREQ=DAILY/WEEKLY/MONTHLY/YEARLY` plus `INTERVAL`; `BYMONTHDAY=-1` when a monthly or yearly job falls on the last day of a month past the 28th |
+| `SUMMARY` | icon and name |
+| `DESCRIPTION` | frequency, notes, link and a link back to the app |
+| `VALARM` | 9 AM on the day (`PT9H`), 6 PM the day before (`-PT6H`), or none |
 
-## Optional household sync
-
-The Supabase database has a separate, owner-approved `hpp_*` namespace inside an existing shared project:
-- `hpp_households`: household ID and owner
-- `hpp_members`: explicit authenticated members with owner/member roles
-- `hpp_snapshots`: **one JSON snapshot per household** with revision and update metadata
-- `hpp_invites`: hashed one-use invite codes with expiry
-
-Row-level security protects reads. Authenticated clients **cannot directly INSERT/UPDATE** these tables; checked RPCs create homes, redeem owner-created invitations, list/revoke member access and write snapshots using expected-revision compare-and-swap. Only the **publishable key** is present in frontend source.
-
-After explicit household binding, the browser tracks the cloud revision/hash locally and checks for remote changes while the app is open. It automatically downloads when local is unchanged; uploads when cloud revision is unchanged; and **pauses for review if both changed**. This is household snapshot sync, not row-by-row conflict resolution or a full historical backup service.
-
-**Browser-origin caveat:** the other apps on the same `jacobmgoodnight.github.io` origin share a web security origin. Local IndexedDB and stored sessions are not a cryptographically isolated vault from any other script served under that origin.
-
-Potential external imports (e.g., Holiday Display Blueprint) require explicit user approval and provenance/deduplication; they do not occur automatically.
-
-## Local recovery and synchronization reliability (October 29, 2026)
-
-The IndexedDB `snapshots` object store continues to hold the primary v3 record under key `main`. One optional local **recovery checkpoint** (the same validated v3 shape) is saved under `previous-workspace` before a destructive restore, workspace clear, demo load or incoming cloud replacement. No schema version change or extra database is required. Restoring this previous copy also pauses cloud sync; on restoration the formerly current copy replaces the recovery slot. A checkpoint isn't a historical revision log and may be unavailable if storage is full.
-
-`src/save-queue.mjs` serializes writes to `main` and tracks the latest enqueued/committed revision. Older completions cannot display a misleading latest-save status; errors leave an unsaved warning until a newer write succeeds. `src/sync-diff.mjs` analyzes existing root records only and does not merge diverged records. The actual cloud JSON is written locally before its revision is accepted. Cloud and local backup size limits remain unchanged.
+The chosen alert time is remembered per device in `localStorage` (`home-project-planner:calendar-reminder`).

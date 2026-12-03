@@ -1,54 +1,50 @@
-# Home Project Planner — contributor / coding agent notes
+# Home Project Planner — notes for contributors and coding agents
 
-## Product constraints
+Version 2 (December 2026) replaced the original multi-tab planner with a focused home maintenance app. The original code is in git history: the last commit before the rebuild is `265f5d4` on `main`.
 
-- Local-first, opt-in sync. **Never** create demo records, service completions, due dates, expenses, appliance model details or purchases on behalf of the user without an explicit action.
-- Keep the **four** top-level destinations: Today, Projects, Maintenance, Backup & data. Prefer collapsible tools and a focused Today view over adding navigation tabs.
-- Keep maintenance costs and project expenses **separate**: users may describe the same transaction in both places. Never sum them into a single alleged "actual spent" total.
-- Service completion may record costs, hours/miles, notes, optional receipt and parts used; inventory deduction is off by default and must be explicitly confirmed.
-- Calendar .ics export is a **snapshot**, not a live subscribed calendar. Browser notification reminders only fire while the app is open, not via background push.
-- QR external service sees only the app URL plus an opaque equipment ID; no names, serial numbers, photos or other personal data.
+## Product principles
 
-## Versioning and persistence
+- **One screen, one main action.** The home screen lists recurring jobs grouped into *Due now / Coming up / Later*, each with a one-tap done button. Add features as sheets reached from a job or the ⋯ menu. Don't add tabs, dashboards or extra navigation without a clear need.
+- **Few words.** Keep labels short and plain. No disclaimers or explanations in the main UI. Put caveats in the README.
+- **Nothing is created for the user without an action.** Suggested tasks appear only in the picker. Jobs tied to a home profile answer (lawn plan, pool and so on) are pre-checked there, because the user just said they have that thing. *Replace HVAC air filter (monthly)* and *Replace fridge water filter (every 4 months)* are pre-checked on first run at the owner's request, but nothing is added until the user confirms. Never invent completions. "Not sure" means *due today*, not a made-up past date.
+- **Every change is undoable or confirmed.** Done, snooze, edits, deletes, history removal and restores all show an Undo message. Delete asks first, and restoring a backup confirms before replacing tasks.
 
-- Current `Database.version = 3`; the IndexedDB name intentionally remains `home-project-planner-v1`.
-- Validate/migrate old v1/v2 JSON and existing v3 snapshots, preserving old optional fields, service history, money, equipment links and attachments.
-- If adding required fields or changing snapshot shape, add migrations, updated validators, backup tests and a clear changelog.
-- Use stable UUIDs. Manual JSON import merges **only root records with new IDs**; same-ID conflicts are not silently resolved.
-- Export/restore include local file data URLs. Photos can make cloud snapshots large. Document 60 MB local import and ~20 MB cloud snapshot restrictions.
-- Loading demo, clearing workspace or replacing local data **must pause automatic sync and unlink that device**. Do not let an unintended local reset wipe the household cloud copy.
+## Data and persistence
 
-## Supabase production configuration
+- Stored in IndexedDB database `home-project-planner-v2`, object store `app`, key `data`, as `{ app: 'home-project-planner', version: 5, tasks, items, profile? }`. `parseData` upgrades version 4 documents. See `docs/DATA_MODEL.md`.
+- `src/lib/model.ts#parseData` validates every stored document and backup file. Invalid data is **rejected, never guessed at**. If stored data can't be read, the app shows a recovery screen and doesn't overwrite it unless the user chooses *Start fresh*.
+- If you change the stored shape, bump `DATA_VERSION`, add a migration from the previous version and tests, and update `docs/DATA_MODEL.md` and `CHANGELOG.md`.
+- If IndexedDB is unavailable (e.g. some private-browsing modes), the app still runs, keeping data in memory, and shows a permanent warning that changes won't be kept.
+- `src/lib/saver.ts` serializes whole-document saves. Only the newest document counts as saved. Failures show a *Try again* banner, and closing the tab with unsaved changes triggers the browser's warning.
+- Version 2 deliberately doesn't import the original app's data. The owner decided v1 data doesn't need carrying over. Leave the old `home-project-planner-v1` database alone: don't write to it or delete it.
+- Keep `src/lib/` free of DOM APIs and use only erasable TypeScript syntax (enforced by `erasableSyntaxOnly`), so Node can run the tests directly.
 
-- Existing general Supabase project `rwqclcpmtuebxndadkxv` has **owner-approved `hpp_*` schema** from `supabase/home-project-planner.sql`. Other existing apps also use this project. **Never modify `gw_*`, `hdb_*` or unrelated tables, auth settings or redirect URLs without a specific new approval.**
-- Frontend publishes only the *publishable* browser key. No service-role key, password, token, personal JSON backup or serial numbers in repo.
-- Tables are protected with RLS. Authenticated browsers can SELECT their own household records, not directly INSERT/UPDATE. CAS snapshot RPC is `SECURITY DEFINER` with explicit `auth.uid()` membership, schema-shape, size and revision checks.
-- Other owner-only and invite RPCs similarly check identity, membership/owner role, token expiry and one-use semantics. Authenticated SECURITY DEFINER RPCs are intentional but should be periodically audited.
-- Bind local sync to the **specific Supabase project URL, auth user and household ID**; selecting a different household pauses sync. Never reuse another household's revision anchor.
-- The sync component must stay **mounted at App root** across navigation, because the foreground polling loop runs only while the app is open.
-- On conflict, preserve both copies and require explicit user selection; do not auto-merge divergent same-ID documents. Export backups before deliberate cloud replacement.
-- Supabase email sign-up uses `redirect_to` query argument. The Pages redirect URL may need allowlisting **without deleting other apps' redirect URLs**. Do not assume two-device sign-in is already field-verified.
-- Shared GitHub Pages origin means browser IndexedDB and stored credentials are accessible to trusted/compromised code hosted at other paths. Treat stronger origin isolation as a future security improvement.
+## Suggestions and lawn plan
+
+- `src/lib/starters.ts` holds the catalog. `needs` ties a job to a profile feature; `grass` picks the cool- or warm-season lawn plan; `season` makes it a yearly job on a fixed date (`anchorDate`, from `nextMonthDay`).
+- Frequencies and tips are household starting points, not manufacturer or agronomy rules. Keep tips short, practical and hedged ("about", "shift the date for your area").
+
+## Calendar export
+
+- `src/lib/calendar.ts` writes RFC 5545 `.ics` files: one all-day `VEVENT` per task, starting on its next due date (today if overdue), with an `RRULE` matching the interval and an optional `VALARM`. Lines end in CRLF and are folded at 75 octets.
+- `UID` is `<task id>@home-project-planner`, so exporting a job again refers to the same event.
+- It's a one-time snapshot, not a subscription, and the UI says so. Don't promise that calendar dates follow completions. A live feed would need a server.
+
+## Shared GitHub Pages origin
+
+- The app is served from `jacobmgoodnight.github.io/home-project-planner/`, an origin shared with other apps.
+- The service worker uses the cache prefix `hpp-home-project-planner-`. On activation it may delete only caches with that prefix and the original app's exact `home-project-planner-v1` … `v10` names. **Never delete other caches.** It only handles requests inside its own registration scope.
+- Bump the `CACHE` version in `public/sw.js` when the caching logic changes. Asset URLs are content-hashed, so ordinary releases don't need a bump.
+- Prefix `localStorage` keys with `home-project-planner:` (see `storage.ts#readPref`). Use them only for per-device conveniences, never for task data.
+
+## Supabase (previous version's optional sync)
+
+- The original app's `hpp_*` schema (`supabase/home-project-planner.sql`) is still deployed in the shared Supabase project `rwqclcpmtuebxndadkxv`. Version 2 does not use it.
+- If sync comes back, the old rules still apply. **Never modify `gw_*`, `hdb_*` or other apps' tables, auth settings or redirect URLs without new approval from the owner.** Ship only the publishable key in the frontend. Protect tables with RLS and checked RPCs. Bind sync to a specific project, user and household. On conflicts, keep both copies and ask the user; never merge silently.
 
 ## Verification
 
-- Run `npm run check` (domain tests, TS logic check and production Vite build).
-- Verify the GitHub Actions `verify` **and** `deploy` jobs both succeeded on the latest main commit.
-- Review `docs/QA.md` for human tests; do not claim actual owner/member two-device testing without real signed-in accounts and recorded verification.
-- Keep `README.md`, `ROADMAP.md`, `docs/DATA_MODEL.md`, and `docs/QA.md` current on any release.
-
-
-## Reliability release guardrails
-
-- Service worker prefix `hpp-home-project-planner-`; activation may remove that prefix and the exact prior `home-project-planner-v1` through `v10` caches **only**. Never call delete on all other caches on the shared GitHub Pages origin. Cache interception requires same origin AND exact app registration scope; avoid arbitrary data requests.
-- `src/save-queue.mjs` is the source of truth for local save status. Only the latest successful revision may show a saved state; failed/pending writes must remain visible and trigger unload protection.
-- The recovery slot `previous-workspace` is stored in the same v3 IndexedDB object store; checkpoint before local destructive operations, abort if checkpoint fails, don't advertise it as a full backup history.
-- Cloud conflict UI is review-and-export only; never silently combine or discard divergent records. Persist imported cloud data locally before advancing its cloud revision.
-- Today search stays local, uses existing page navigation, and preserves four top-level navigation entries. Unknown project expenses are not $0; don't create circular dependencies.
-- Tests verify pure/isolated policies; manual signed-in two-device tests and visual accessibility checks remain pending.
-
-## iOS native preview safeguards
-
-- Capacitor must package bundled dist/ assets without a remote server URL; no signing credentials or private household data in Git.
-- Local notifications are opt-in, derived only from real saved maintenance/warranty dates, limited to 48 scheduled alerts, and updated when app opens/changes. Browser reminders remain foreground-only.
-- Native WebView IndexedDB is distinct from Safari/PWA data. Do not automatically replace cloud copies. Physical Xcode/iPhone verification is still pending.
+- `npm run check` runs the unit tests (`node --test`), the TypeScript check and the production build. CI runs the same steps and deploys `main` to GitHub Pages. Check that both the `verify` and `deploy` jobs pass for the latest `main` commit.
+- Test UI changes in a real browser at 320px, 390px and desktop widths, in light and dark mode. Check that the first-run picker, done/undo, the details sheet, calendar export and backup/restore still work.
+- `docs/QA.md` lists what has been checked automatically and what still needs a real phone. Don't mark device checks as done without actually doing them.
+- Keep `README.md`, `ROADMAP.md`, `CHANGELOG.md`, `docs/DATA_MODEL.md` and `docs/QA.md` current with each release.
