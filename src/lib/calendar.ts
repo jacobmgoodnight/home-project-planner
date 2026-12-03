@@ -5,7 +5,8 @@
  */
 import { addDays } from './dates.ts';
 import type { Task, Unit } from './model.ts';
-import { frequencyLabel, nextDueDate } from './schedule.ts';
+import { daysBetween } from './dates.ts';
+import { frequencyLabel, nextDueDate, occurrence } from './schedule.ts';
 
 export type ReminderTime = 'morning' | 'evening-before' | 'none';
 
@@ -20,8 +21,13 @@ const TRIGGERS: Record<ReminderTime, string | null> = { morning: 'PT9H', 'evenin
 
 const FREQ: Record<Unit, string> = { day: 'DAILY', week: 'WEEKLY', month: 'MONTHLY', year: 'YEARLY' };
 
+/** Order reminders come this many days before the job. */
+export const ORDER_LEAD_DAYS = 7;
+
 export interface CalendarOptions {
   reminder: ReminderTime;
+  /** Also add an "order supplies" event a week before jobs that have a supply. */
+  orderReminders?: boolean;
   /** Link back to the app, shown in each event. */
   appUrl?: string;
   now?: Date;
@@ -71,9 +77,49 @@ export function recurrenceRule(task: Pick<Task, 'every' | 'unit'>, start: string
   return parts.join(';');
 }
 
-export function eventLines(task: Task, today: string, options: CalendarOptions): string[] {
+/** First calendar date for a task: its next due date, or today when it's overdue. */
+export function eventStart(task: Task, today: string): string {
   const due = nextDueDate(task, today);
-  const start = due < today ? today : due;
+  return due < today ? today : due;
+}
+
+function alarmLines(summary: string, reminder: ReminderTime): string[] {
+  const trigger = TRIGGERS[reminder];
+  return trigger
+    ? ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escapeText(summary)}`, `TRIGGER;RELATED=START:${trigger}`, 'END:VALARM']
+    : [];
+}
+
+/** Revision number so calendars that honour it treat a re-export as an update. */
+const sequence = (now: Date) => Math.floor(now.getTime() / 60_000) % 2_000_000_000;
+
+/** A repeating "order supplies" event a week before each due date (from the next cycle if that's already past). */
+export function orderEventLines(task: Task, today: string, options: CalendarOptions): string[] {
+  if (!task.supply) return [];
+  const start = eventStart(task, today);
+  let orderStart = addDays(start, -ORDER_LEAD_DAYS);
+  if (orderStart < today) orderStart = addDays(occurrence(start, task.every, task.unit, 1), -ORDER_LEAD_DAYS);
+  const summary = `📦 Order ${task.supply}`;
+  const now = options.now ?? new Date();
+  return [
+    'BEGIN:VEVENT',
+    `UID:${task.id}-order@home-project-planner`,
+    `DTSTAMP:${stamp(now)}`,
+    `SEQUENCE:${sequence(now)}`,
+    `DTSTART;VALUE=DATE:${compactDate(orderStart)}`,
+    `DTEND;VALUE=DATE:${compactDate(addDays(orderStart, 1))}`,
+    `RRULE:${recurrenceRule(task, orderStart)}`,
+    `SUMMARY:${escapeText(summary)}`,
+    `DESCRIPTION:${escapeText(`For “${task.name}”, due about a week later. Skip it if you already have a spare.`)}`,
+    'TRANSP:TRANSPARENT',
+    ...alarmLines(summary, options.reminder),
+    'END:VEVENT',
+  ];
+}
+
+export function eventLines(task: Task, today: string, options: CalendarOptions): string[] {
+  const start = eventStart(task, today);
+  const now = options.now ?? new Date();
   const summary = `${task.icon} ${task.name}`.trim();
   const description = [
     frequencyLabel(task.every, task.unit) + '.',
@@ -86,7 +132,8 @@ export function eventLines(task: Task, today: string, options: CalendarOptions):
   const lines = [
     'BEGIN:VEVENT',
     `UID:${task.id}@home-project-planner`,
-    `DTSTAMP:${stamp(options.now ?? new Date())}`,
+    `DTSTAMP:${stamp(now)}`,
+    `SEQUENCE:${sequence(now)}`,
     `DTSTART;VALUE=DATE:${compactDate(start)}`,
     `DTEND;VALUE=DATE:${compactDate(addDays(start, 1))}`,
     `RRULE:${recurrenceRule(task, start)}`,
@@ -95,11 +142,8 @@ export function eventLines(task: Task, today: string, options: CalendarOptions):
     'TRANSP:TRANSPARENT',
   ];
   if (options.appUrl) lines.push(`URL:${options.appUrl}`);
-  const trigger = TRIGGERS[options.reminder];
-  if (trigger) {
-    lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escapeText(summary)}`, `TRIGGER;RELATED=START:${trigger}`, 'END:VALARM');
-  }
-  lines.push('END:VEVENT');
+  lines.push(...alarmLines(summary, options.reminder), 'END:VEVENT');
+  if (options.orderReminders) lines.push(...orderEventLines(task, today, options));
   return lines;
 }
 
@@ -123,4 +167,57 @@ export function calendarFileName(tasks: readonly Pick<Task, 'name'>[]): string {
     return `${slug || 'task'}.ics`;
   }
   return 'home-maintenance.ics';
+}
+
+// ---------------------------------------------------------------------------
+// Keeping the calendar in step. Each export is remembered per device; when a job's
+// next due date no longer lands on the exported repeating series (done late, snoozed,
+// interval changed), the app can suggest adding it again.
+
+export interface ExportRecord {
+  start: string;
+  every: number;
+  unit: Unit;
+}
+
+export function exportRecord(task: Task, today: string): ExportRecord {
+  return { start: eventStart(task, today), every: task.every, unit: task.unit };
+}
+
+/** Whether a date is one of the series' dates. */
+export function isOnSeries(record: ExportRecord, date: string): boolean {
+  if (date < record.start) return false;
+  const approx = { day: 1, week: 7, month: 30.44, year: 365.25 }[record.unit] * record.every;
+  const estimate = Math.round(daysBetween(record.start, date) / approx);
+  return [estimate - 1, estimate, estimate + 1].some((k) => k >= 0 && occurrence(record.start, record.every, record.unit, k) === date);
+}
+
+/** Exported jobs whose upcoming due date isn't in the calendar any more. Overdue jobs don't count. */
+export function driftedTasks(tasks: readonly Task[], records: Readonly<Record<string, ExportRecord>>, today: string): Task[] {
+  return tasks.filter((task) => {
+    const record = records[task.id];
+    if (!record) return false;
+    const due = nextDueDate(task, today);
+    if (due < today) return false;
+    return record.every !== task.every || record.unit !== task.unit || !isOnSeries(record, due);
+  });
+}
+
+/** Reads remembered exports, dropping anything malformed. */
+export function parseExportRecords(text: string | null): Record<string, ExportRecord> {
+  const records: Record<string, ExportRecord> = {};
+  if (!text) return records;
+  try {
+    const raw: unknown = JSON.parse(text);
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return records;
+    for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+      const v = value as Partial<ExportRecord> | null;
+      if (v && typeof v.start === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.start) && Number.isInteger(v.every) && (v.every as number) >= 1 && ['day', 'week', 'month', 'year'].includes(v.unit as string)) {
+        records[id] = { start: v.start, every: v.every as number, unit: v.unit as Unit };
+      }
+    }
+  } catch {
+    // Ignore unreadable preferences.
+  }
+  return records;
 }

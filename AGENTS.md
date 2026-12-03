@@ -11,7 +11,7 @@ Version 2 (December 2026) replaced the original multi-tab planner with a focused
 
 ## Data and persistence
 
-- Stored in IndexedDB database `home-project-planner-v2`, object store `app`, key `data`, as `{ app: 'home-project-planner', version: 5, tasks, items, profile? }`. `parseData` upgrades version 4 documents. See `docs/DATA_MODEL.md`.
+- Stored in IndexedDB database `home-project-planner-v2`, object store `app`, key `data`, as `{ app: 'home-project-planner', version: 6, tasks, items, profile? }`. `parseData` upgrades version 4 and 5 documents. See `docs/DATA_MODEL.md`.
 - `src/lib/model.ts#parseData` validates every stored document and backup file. Invalid data is **rejected, never guessed at**. If stored data can't be read, the app shows a recovery screen and doesn't overwrite it unless the user chooses *Start fresh*.
 - If you change the stored shape, bump `DATA_VERSION`, add a migration from the previous version and tests, and update `docs/DATA_MODEL.md` and `CHANGELOG.md`.
 - If IndexedDB is unavailable (e.g. some private-browsing modes), the app still runs, keeping data in memory, and shows a permanent warning that changes won't be kept.
@@ -22,13 +22,17 @@ Version 2 (December 2026) replaced the original multi-tab planner with a focused
 ## Suggestions and lawn plan
 
 - `src/lib/starters.ts` holds the catalog. `needs` ties a job to a profile feature; `grass` picks the cool- or warm-season lawn plan; `season` makes it a yearly job on a fixed date (`anchorDate`, from `nextMonthDay`).
+- `timing` makes a lawn job relative to the zone's estimated last spring or first fall frost (`src/lib/zones.ts`). Without a ZIP code the fixed `season` date is used.
+- `src/lib/zone-data.ts` is **generated** by `scripts/build-zone-data.py` from the 2023 USDA PHZM ZIP files (PRISM Climate Group, Oregon State University). Don't edit it by hand. It's loaded with a dynamic `import()` so it stays out of the main bundle. Never send the ZIP code anywhere; the lookup is offline by design.
+- When the zone changes, `App.applySuggestions` moves only lawn jobs whose anchor still matches the previously suggested date.
 - Frequencies and tips are household starting points, not manufacturer or agronomy rules. Keep tips short, practical and hedged ("about", "shift the date for your area").
 
 ## Calendar export
 
 - `src/lib/calendar.ts` writes RFC 5545 `.ics` files: one all-day `VEVENT` per task, starting on its next due date (today if overdue), with an `RRULE` matching the interval and an optional `VALARM`. Lines end in CRLF and are folded at 75 octets.
 - `UID` is `<task id>@home-project-planner`, so exporting a job again refers to the same event.
-- It's a one-time snapshot, not a subscription, and the UI says so. Don't promise that calendar dates follow completions. A live feed would need a server.
+- With order reminders on, a task with a `supply` also gets `<task id>-order@home-project-planner`, a week before each due date.
+- It's a snapshot, not a subscription. The app remembers each export per device (`localStorage` `home-project-planner:calendar-exports`) and `driftedTasks` flags jobs whose upcoming due date left the exported series, so the home screen can offer **Update**. Don't promise that calendar dates follow completions automatically; a live feed would need a server.
 
 ## Shared GitHub Pages origin
 

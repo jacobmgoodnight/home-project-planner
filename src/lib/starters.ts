@@ -1,4 +1,6 @@
 import type { Feature, Grass, HomeProfile, Unit } from './model.ts';
+import { dateForZone } from './zones.ts';
+import type { FrostTiming, MonthDay } from './zones.ts';
 
 export interface Starter {
   id: string;
@@ -15,7 +17,9 @@ export interface Starter {
   /** Lawn jobs for one grass type (implies needs: 'lawn'). */
   grass?: Grass;
   /** Seasonal job: due every year around this date, on a fixed schedule. */
-  season?: { month: number; day: number };
+  season?: MonthDay;
+  /** With a known hardiness zone, the date comes from estimated frost dates instead. */
+  timing?: FrostTiming;
 }
 
 export const STARTER_GROUPS = ['Air & heating', 'Water', 'Kitchen & laundry', 'Safety', 'Lawn', 'Pool', 'Outside & garage'] as const;
@@ -108,54 +112,54 @@ export const STARTERS: readonly Starter[] = [
   },
   {
     id: 'lawn-mower', name: 'Service lawn mower', icon: '🌱', every: 1, unit: 'year', group: 'Lawn', needs: 'lawn',
-    season: { month: 3, day: 1 },
+    season: { month: 3, day: 1 }, timing: { from: 'spring', days: -30 },
     tip: 'Change the oil, sharpen the blade and replace the spark plug before mowing season.',
   },
   // Cool-season grass (fescue, bluegrass, ryegrass): light spring feeding, main feeding in fall.
   {
     id: 'lawn-cool-preemergent', name: 'Apply crabgrass preventer', icon: '🌼', every: 1, unit: 'year', group: 'Lawn', grass: 'cool',
-    season: { month: 3, day: 20 },
+    season: { month: 3, day: 20 }, timing: { from: 'spring', days: -10 },
     tip: 'Apply when the soil reaches about 55°F — around when forsythia blooms. Shift the date for your area.',
   },
   {
     id: 'lawn-cool-spring', name: 'Spring lawn feeding', icon: '🌿', every: 1, unit: 'year', group: 'Lawn', grass: 'cool',
-    season: { month: 5, day: 1 },
+    season: { month: 5, day: 1 }, timing: { from: 'spring', days: 20 },
     tip: 'Keep it light. Cool-season grass gets its main feeding in the fall, and none in summer heat.',
   },
   {
     id: 'lawn-cool-fall', name: 'Fall lawn feeding', icon: '🌿', every: 1, unit: 'year', group: 'Lawn', grass: 'cool',
-    season: { month: 9, day: 5 },
+    season: { month: 9, day: 5 }, timing: { from: 'fall', days: -50 },
     tip: 'The most important feeding of the year for fescue, bluegrass and ryegrass.',
   },
   {
     id: 'lawn-cool-aerate', name: 'Aerate & overseed lawn', icon: '🌾', every: 1, unit: 'year', group: 'Lawn', grass: 'cool',
-    season: { month: 9, day: 15 },
+    season: { month: 9, day: 15 }, timing: { from: 'fall', days: -40 },
     tip: 'Early fall is best: warm soil and cool nights help new seed take.',
   },
   {
     id: 'lawn-cool-winterizer', name: 'Apply winterizer fertilizer', icon: '🍁', every: 1, unit: 'year', group: 'Lawn', grass: 'cool',
-    season: { month: 11, day: 1 },
+    season: { month: 11, day: 1 }, timing: { from: 'fall', days: 7 },
     tip: 'Late fall, after the last mowing and before the ground freezes.',
   },
   // Warm-season grass (Bermuda, zoysia, St. Augustine, centipede): feed through the growing season.
   {
     id: 'lawn-warm-preemergent', name: 'Apply crabgrass preventer', icon: '🌼', every: 1, unit: 'year', group: 'Lawn', grass: 'warm',
-    season: { month: 3, day: 1 },
+    season: { month: 3, day: 1 }, timing: { from: 'spring', days: -21 },
     tip: 'Apply in late winter, before soil reaches about 55°F. Shift the date for your area.',
   },
   {
     id: 'lawn-warm-spring', name: 'Spring lawn feeding', icon: '🌿', every: 1, unit: 'year', group: 'Lawn', grass: 'warm',
-    season: { month: 4, day: 20 },
+    season: { month: 4, day: 20 }, timing: { from: 'spring', days: 30 },
     tip: 'Wait until the lawn has fully greened up and the soil is about 65°F.',
   },
   {
     id: 'lawn-warm-summer', name: 'Summer lawn feeding', icon: '🌿', every: 1, unit: 'year', group: 'Lawn', grass: 'warm',
-    season: { month: 6, day: 20 },
+    season: { month: 6, day: 20 }, timing: { from: 'spring', days: 90 },
     tip: 'Warm-season grass grows fastest now. Water it in well.',
   },
   {
     id: 'lawn-warm-fall', name: 'Last lawn feeding of the year', icon: '🌿', every: 1, unit: 'year', group: 'Lawn', grass: 'warm',
-    season: { month: 9, day: 1 },
+    season: { month: 9, day: 1 }, timing: { from: 'fall', days: -45 },
     tip: 'Finish feeding about 6 weeks before your first expected frost.',
   },
   {
@@ -193,6 +197,12 @@ export const GRASS_LABELS: Record<Grass, { title: string; examples: string }> = 
   cool: { title: 'Cool-season', examples: 'Fescue, bluegrass, ryegrass — most of the northern US' },
   warm: { title: 'Warm-season', examples: 'Bermuda, zoysia, St. Augustine, centipede — the South' },
 };
+
+/** The month and day a seasonal suggestion falls on, using the home's zone when known. */
+export function seasonMonthDay(starter: Starter, zone?: string): MonthDay | undefined {
+  if (!starter.season) return undefined;
+  return zone && starter.timing ? dateForZone(starter.timing, zone) : starter.season;
+}
 
 /** Whether a suggestion applies to a home with this profile. */
 export function starterApplies(starter: Starter, profile: HomeProfile | undefined): boolean {

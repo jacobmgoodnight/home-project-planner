@@ -2,14 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { MAX_BACKUP_BYTES, backupFileName, backupJson, parseDataFileText } from './lib/backup.ts';
 import { formatDate, formatLongDate } from './lib/dates.ts';
-import { calendarFile, calendarFileName } from './lib/calendar.ts';
-import type { ReminderTime } from './lib/calendar.ts';
+import { calendarFile, calendarFileName, driftedTasks, exportRecord, parseExportRecords } from './lib/calendar.ts';
+import type { ExportRecord, ReminderTime } from './lib/calendar.ts';
+import { findStarter, seasonMonthDay } from './lib/starters.ts';
 import { addSpares, completeTask, createItem, createTask, emptyData, removeCompletion, setDueDate, sortedHistory, updateItem, updateTask } from './lib/model.ts';
 import type { CompletionDetails, HomeData, HomeProfile, ItemDraft, Task } from './lib/model.ts';
 import { shoppingList } from './lib/shopping.ts';
 import { createSaver } from './lib/saver.ts';
 import type { SaveStatus } from './lib/saver.ts';
-import { dueLabel, groupTasks, untilLabel, viewTask } from './lib/schedule.ts';
+import { dueLabel, groupTasks, nextMonthDay, untilLabel, viewTask } from './lib/schedule.ts';
 import type { TaskView } from './lib/schedule.ts';
 import { isIosBrowser, useInstallPrompt, useToday } from './hooks.ts';
 import { downloadFile, loadData, readPref, saveData, writePref } from './storage.ts';
@@ -17,7 +18,7 @@ import { CalendarSheet } from './components/CalendarSheet.tsx';
 import { CostsSheet } from './components/CostsSheet.tsx';
 import { HomeInfoList, ItemForm } from './components/HomeInfo.tsx';
 import { OrderAhead } from './components/OrderAhead.tsx';
-import { CloseIcon, MoreIcon, PlusIcon, SparkIcon } from './components/Icons.tsx';
+import { CalendarIcon, CloseIcon, MoreIcon, PlusIcon, SparkIcon } from './components/Icons.tsx';
 import { MenuSheet } from './components/MenuSheet.tsx';
 import { Sheet } from './components/Sheet.tsx';
 import { StarterPicker } from './components/StarterPicker.tsx';
@@ -36,7 +37,7 @@ type SheetState =
   | { kind: 'edit'; id: string }
   | { kind: 'suggestions' }
   | { kind: 'menu' }
-  | { kind: 'calendar' }
+  | { kind: 'calendar'; only?: string[] }
   | { kind: 'items' }
   | { kind: 'item'; id?: string; name?: string; icon?: string }
   | { kind: 'costs' }
@@ -59,6 +60,10 @@ export default function App() {
     const saved = readPref('calendar-reminder');
     return saved === 'evening-before' || saved === 'none' ? saved : 'morning';
   });
+  const [orderReminders, setOrderReminders] = useState(() => readPref('calendar-order-reminders') !== '0');
+  /** What was last added to this device's calendar, per job (a device convenience, not task data). */
+  const [calendarRecords, setCalendarRecords] = useState<Record<string, ExportRecord>>(() => parseExportRecords(readPref('calendar-exports')));
+  const [driftDismissed, setDriftDismissed] = useState(() => readPref('calendar-drift-dismissed') ?? '');
   const install = useInstallPrompt();
   const fileInput = useRef<HTMLInputElement>(null);
   /** False when the browser blocks storage (e.g. some private modes): the app still works, unsaved. */
@@ -108,6 +113,8 @@ export default function App() {
 
   const groups = useMemo(() => groupTasks(data.tasks, today), [data.tasks, today]);
   const toBuy = useMemo(() => shoppingList(data.tasks, today), [data.tasks, today]);
+  const drifted = useMemo(() => driftedTasks(data.tasks, calendarRecords, today), [data.tasks, calendarRecords, today]);
+  const driftKey = drifted.map((task) => `${task.id}:${viewTask(task, today).due}`).sort().join(',');
   const dueCount = groups.now.length;
   const overdueCount = groups.now.filter((view) => view.days < 0).length;
 
@@ -157,13 +164,40 @@ export default function App() {
     commit({ ...current, tasks: current.tasks.map((t) => (t.id === id ? updated : t)) }, message?.(updated));
   }
 
-  function addTasks(tasks: Task[], message?: string, profile?: HomeProfile) {
+  function addTasks(tasks: Task[], message?: string) {
     if (!tasks.length) return;
     const current = dataRef.current;
     commit(
-      { ...current, tasks: [...current.tasks, ...tasks], ...(profile ? { profile } : {}) },
+      { ...current, tasks: [...current.tasks, ...tasks] },
       message ?? (tasks.length === 1 ? `Added “${tasks[0].name}”` : `Added ${tasks.length} tasks`),
     );
+    setSheet(null);
+  }
+
+  /**
+   * Finishes the suggestions flow: saves the home profile, adds the chosen jobs and, when
+   * the zone changed, moves existing lawn jobs that still have their suggested date.
+   */
+  function applySuggestions(tasks: Task[], profile: HomeProfile) {
+    const current = dataRef.current;
+    const previousZone = current.profile?.zone;
+    let moved = 0;
+    const existing = current.tasks.map((task) => {
+      const starter = findStarter(task.starterId);
+      if (profile.zone === previousZone || !starter?.season || !task.anchorDate) return task;
+      const before = seasonMonthDay(starter, previousZone);
+      const after = seasonMonthDay(starter, profile.zone);
+      const anchor = { month: Number(task.anchorDate.slice(5, 7)), day: Number(task.anchorDate.slice(8, 10)) };
+      // Leave dates the user picked themselves alone.
+      if (!before || !after || before.month !== anchor.month || before.day !== anchor.day) return task;
+      if (after.month === before.month && after.day === before.day) return task;
+      moved++;
+      return updateTask(task, { anchorDate: nextMonthDay(after.month, after.day, today) });
+    });
+    const parts = [];
+    if (tasks.length) parts.push(tasks.length === 1 ? `Added “${tasks[0].name}”` : `Added ${tasks.length} tasks`);
+    if (moved) parts.push(`${plural(moved, 'lawn job', 'lawn jobs')} moved to your area’s dates`);
+    commit({ ...current, tasks: [...existing, ...tasks], profile }, parts.join(' · ') || 'Home profile saved');
     setSheet(null);
   }
 
@@ -262,10 +296,20 @@ export default function App() {
     writePref('calendar-reminder', value);
   }
 
+  function changeOrderReminders(value: boolean) {
+    setOrderReminders(value);
+    writePref('calendar-order-reminders', value ? '1' : '0');
+  }
+
   function exportCalendar(tasks: Task[]) {
     if (!tasks.length) return;
     const appUrl = window.location.origin + window.location.pathname;
-    downloadFile(calendarFileName(tasks), calendarFile(tasks, today, { reminder, appUrl }), 'text/calendar');
+    downloadFile(calendarFileName(tasks), calendarFile(tasks, today, { reminder, orderReminders, appUrl }), 'text/calendar');
+    const records = { ...calendarRecords };
+    for (const task of tasks) records[task.id] = exportRecord(task, today);
+    for (const id of Object.keys(records)) if (!dataRef.current.tasks.some((task) => task.id === id)) delete records[id];
+    setCalendarRecords(records);
+    writePref('calendar-exports', JSON.stringify(records));
     notify(tasks.length === 1 ? 'Calendar event downloaded — open it to add it' : `Calendar file with ${tasks.length} jobs downloaded — open it to add them`);
     setSheet(null);
   }
@@ -379,6 +423,28 @@ export default function App() {
 
         {hasTasks ? (
           <main>
+            {drifted.length && driftKey !== driftDismissed ? (
+              <div className="banner is-info calendar-banner">
+                <CalendarIcon />
+                <span>
+                  {drifted.length === 1 ? `“${drifted[0].name}” moved` : `${drifted.length} jobs moved`} since you added {drifted.length === 1 ? 'it' : 'them'} to your calendar.
+                </span>
+                <button type="button" className="button small primary" onClick={() => setSheet({ kind: 'calendar', only: drifted.map((task) => task.id) })}>
+                  Update
+                </button>
+                <button
+                  type="button"
+                  className="icon-button subtle"
+                  aria-label="Dismiss"
+                  onClick={() => {
+                    setDriftDismissed(driftKey);
+                    writePref('calendar-drift-dismissed', driftKey);
+                  }}
+                >
+                  <CloseIcon width={16} height={16} />
+                </button>
+              </div>
+            ) : null}
             <OrderAhead
               entries={toBuy}
               today={today}
@@ -410,7 +476,7 @@ export default function App() {
           </main>
         ) : (
           <main className="welcome">
-            <StarterPicker existing={data.tasks} profile={data.profile} today={today} onAdd={(tasks, profile) => addTasks(tasks, undefined, profile)} />
+            <StarterPicker existing={data.tasks} profile={data.profile} today={today} onAdd={applySuggestions} />
             <p className="welcome-alt">
               Prefer to start from scratch?{' '}
               <button type="button" className="link-button" onClick={() => setSheet({ kind: 'add' })}>Create your own task</button>
@@ -457,7 +523,7 @@ export default function App() {
 
         {sheet?.kind === 'suggestions' ? (
           <Sheet title="Suggestions" onClose={() => setSheet(null)} className="picker-sheet">
-            <StarterPicker existing={data.tasks} profile={data.profile} today={today} onAdd={(tasks, profile) => addTasks(tasks, undefined, profile)} />
+            <StarterPicker existing={data.tasks} profile={data.profile} today={today} onAdd={applySuggestions} />
           </Sheet>
         ) : null}
 
@@ -491,6 +557,9 @@ export default function App() {
             tasks={groups.now.concat(groups.soon, groups.later).map((view) => view.task)}
             reminder={reminder}
             onReminderChange={changeReminder}
+            orderReminders={orderReminders}
+            onOrderRemindersChange={changeOrderReminders}
+            initialSelection={sheet.only}
             onClose={() => setSheet(null)}
             onExport={exportCalendar}
           />

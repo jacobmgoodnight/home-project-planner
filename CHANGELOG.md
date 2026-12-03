@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.0 — 2026-12-03 — Local lawn dates and smarter calendar reminders
+
+- **Lawn dates for your ZIP code.** Enter a ZIP in the home profile and the lawn plan is timed from your USDA hardiness zone's estimated frost dates instead of mid-US averages. The lookup table (2023 USDA zones by ZIP, from the PRISM Climate Group) ships with the app and loads only when needed, so the ZIP never leaves the device. Adding a ZIP later moves lawn jobs that still have their suggested dates.
+- **Order reminders in the calendar.** *Add to calendar* can add "📦 Order …" events a week before jobs that have a supply.
+- **Calendar out of date?** The app remembers what it added to this device's calendar. When a job's next date no longer matches (done late, snoozed, interval changed), a banner offers **Update**, which re-exports just those jobs.
+- The suggestions flow can now be finished without adding jobs (for example, to just set the ZIP code).
+- Data format version 6 (profile gains `zip` and `zone`). Versions 4 and 5 are upgraded automatically.
+
 ## 2.2.0 — 2026-12-01 — Home profile, lawn plan, supplies, home info, costs
 
 - **Home profile:** suggestions now start with "What does your home have?" (lawn and grass type, gutters, garage door opener, fireplace, pool, sump pump, water softener, septic tank, well water). Matching jobs are suggested and pre-checked. Adds pool, septic and well-water jobs.
