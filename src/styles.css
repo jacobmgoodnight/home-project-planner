@@ -1655,3 +1655,22 @@ dialog.sheet:has(.sheet-footer) .toast-region {
   padding: 0 10px;
 }
 
+
+/* ---------- Local lawn dates & calendar drift ---------- */
+.zip-field {
+  margin-top: 22px;
+}
+
+.zip-input {
+  max-width: 160px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+.calendar-banner {
+  padding-right: 6px;
+}
+
+.calendar-banner .icon-button {
+  flex: none;
+}

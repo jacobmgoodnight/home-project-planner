@@ -4,9 +4,10 @@ import { isDateString } from './dates.ts';
 export const APP_ID = 'home-project-planner';
 /**
  * Versions 1–3 were the original app's format (not read by this app). 4 was the first
- * rebuilt format; 5 adds home info, supplies, costs, fixed schedules and the home profile.
+ * rebuilt format; 5 added home info, supplies, costs, fixed schedules and the home
+ * profile; 6 adds the ZIP code and hardiness zone to the profile.
  */
-export const DATA_VERSION = 5;
+export const DATA_VERSION = 6;
 
 export const UNITS = ['day', 'week', 'month', 'year'] as const;
 export type Unit = (typeof UNITS)[number];
@@ -30,6 +31,10 @@ export interface HomeProfile {
   features: Feature[];
   /** Lawn grass type, which decides the lawn feeding plan. */
   grass?: Grass;
+  /** 5-digit US ZIP code, kept only on this device; used to time the lawn plan. */
+  zip?: string;
+  /** USDA hardiness zone for that ZIP, e.g. "6b". */
+  zone?: string;
 }
 
 /** Something in the home worth keeping details about: an appliance, a system, paint colors. */
@@ -433,17 +438,22 @@ function parseProfile(raw: unknown): HomeProfile | null {
   if (!isObject(raw) || !Array.isArray(raw.features)) return null;
   if (!raw.features.every((f) => FEATURES.includes(f as Feature))) return null;
   if (raw.grass !== undefined && !GRASS_TYPES.includes(raw.grass as Grass)) return null;
+  if (raw.zip !== undefined && !(typeof raw.zip === 'string' && /^\d{5}$/.test(raw.zip))) return null;
+  if (raw.zone !== undefined && !(typeof raw.zone === 'string' && /^(1[0-3]|[1-9])[ab]$/.test(raw.zone))) return null;
   const profile: HomeProfile = { features: [...new Set(raw.features as Feature[])] };
   if (raw.grass !== undefined) profile.grass = raw.grass as Grass;
+  if (typeof raw.zip === 'string') profile.zip = raw.zip;
+  if (typeof raw.zone === 'string') profile.zone = raw.zone;
   return profile;
 }
 
 /**
  * Returns a clean copy of a stored document or backup, or null if anything is invalid.
- * Version 4 documents are upgraded: they simply had no items, profile or new task fields.
+ * Older documents are upgraded: version 4 had no items, profile or new task fields, and
+ * version 5 had no ZIP code or zone in the profile.
  */
 export function parseData(raw: unknown): HomeData | null {
-  if (!isObject(raw) || raw.app !== APP_ID || (raw.version !== 4 && raw.version !== DATA_VERSION) || !Array.isArray(raw.tasks)) return null;
+  if (!isObject(raw) || raw.app !== APP_ID || ![4, 5, DATA_VERSION].includes(raw.version as number) || !Array.isArray(raw.tasks)) return null;
   if (raw.tasks.length > LIMITS.tasks) return null;
   const tasks: Task[] = [];
   for (const item of raw.tasks) {
@@ -465,7 +475,7 @@ export function parseData(raw: unknown): HomeData | null {
   const itemIds = new Set(items.map((item) => item.id));
   for (const task of tasks) if (task.itemId && !itemIds.has(task.itemId)) delete task.itemId;
   const data: HomeData = { app: APP_ID, version: DATA_VERSION, tasks, items };
-  if (raw.version === DATA_VERSION && raw.profile !== undefined) {
+  if (raw.version !== 4 && raw.profile !== undefined) {
     const profile = parseProfile(raw.profile);
     if (!profile) return null;
     data.profile = profile;

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatMoney, costsForYear, parseMoney, yearsWithCosts } from '../src/lib/costs.ts';
-import { addSpares, completeTask, createItem, createTask, emptyData, parseData, updateTask } from '../src/lib/model.ts';
+import { DATA_VERSION, addSpares, completeTask, createItem, createTask, emptyData, parseData, updateTask } from '../src/lib/model.ts';
 import type { Task } from '../src/lib/model.ts';
 import { nextDueDate, nextFixedDate, nextMonthDay } from '../src/lib/schedule.ts';
 import { shoppingList } from '../src/lib/shopping.ts';
@@ -79,7 +79,7 @@ test('version 4 documents are upgraded and v5 extras validated', () => {
   const v4 = { app: 'home-project-planner', version: 4, tasks: [JSON.parse(JSON.stringify(make()))] };
   const upgraded = parseData(v4);
   assert.ok(upgraded);
-  assert.equal(upgraded.version, 5);
+  assert.equal(upgraded.version, DATA_VERSION);
   assert.deepEqual(upgraded.items, []);
 
   const furnace = createItem({ name: 'Furnace', icon: '🔥', model: '59SC5', warrantyUntil: '2030-05-01' }, now);

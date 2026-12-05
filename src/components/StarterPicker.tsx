@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { formatDate, formatMonthDay } from '../lib/dates.ts';
 import { FEATURES, GRASS_TYPES, createTask } from '../lib/model.ts';
 import type { Feature, Grass, HomeProfile, Task, Unit } from '../lib/model.ts';
 import { FREQUENCY_PRESETS, frequencyLabel, nextMonthDay } from '../lib/schedule.ts';
-import { FEATURE_LABELS, GRASS_LABELS, STARTERS, STARTER_GROUPS, starterApplies, starterPreselected } from '../lib/starters.ts';
+import { FEATURE_LABELS, GRASS_LABELS, STARTERS, STARTER_GROUPS, seasonMonthDay, starterApplies, starterPreselected } from '../lib/starters.ts';
+import { isZip, zoneForZip } from '../lib/zones.ts';
 import type { Starter } from '../lib/starters.ts';
 import { LastDonePicker, NOT_SURE, toLastDone } from './LastDonePicker.tsx';
 import type { LastDoneChoice } from './LastDonePicker.tsx';
@@ -36,14 +37,43 @@ export function StarterPicker({ existing, profile: savedProfile, today, onAdd }:
   const [step, setStep] = useState<Step>('home');
   const [features, setFeatures] = useState<Feature[]>(savedProfile?.features ?? []);
   const [grass, setGrass] = useState<Grass | undefined>(savedProfile?.grass);
+  const [zip, setZip] = useState(savedProfile?.zip ?? '');
+  const [zone, setZone] = useState<string | undefined>(savedProfile?.zone);
+  const [zoneStatus, setZoneStatus] = useState<'idle' | 'loading' | 'found' | 'unknown'>(savedProfile?.zone ? 'found' : 'idle');
+
+  useEffect(() => {
+    if (!isZip(zip)) {
+      setZone(undefined);
+      setZoneStatus('idle');
+      return;
+    }
+    let current = true;
+    setZoneStatus('loading');
+    zoneForZip(zip)
+      .then((found) => {
+        if (!current) return;
+        setZone(found ?? undefined);
+        setZoneStatus(found ? 'found' : 'unknown');
+      })
+      .catch(() => {
+        if (current) setZoneStatus('unknown');
+      });
+    return () => {
+      current = false;
+    };
+  }, [zip]);
   const [showErrors, setShowErrors] = useState(false);
   const [selected, setSelected] = useState<Record<string, Selection>>({});
 
   const profile: HomeProfile = useMemo(() => {
     const p: HomeProfile = { features };
     if (features.includes('lawn') && grass) p.grass = grass;
+    if (features.includes('lawn') && isZip(zip)) {
+      p.zip = zip;
+      if (zone) p.zone = zone;
+    }
     return p;
-  }, [features, grass]);
+  }, [features, grass, zip, zone]);
   const available = useMemo(() => STARTERS.filter((starter) => starterApplies(starter, profile)), [profile]);
   const chosen = available.filter((starter) => selected[starter.id]);
   const count = chosen.length;
@@ -80,7 +110,8 @@ export function StarterPicker({ existing, profile: savedProfile, today, onAdd }:
   }
 
   function firstDate(starter: Starter): string | undefined {
-    return starter.season ? nextMonthDay(starter.season.month, starter.season.day, today) : undefined;
+    const md = seasonMonthDay(starter, profile.zone);
+    return md ? nextMonthDay(md.month, md.day, today) : undefined;
   }
 
   function finish() {
@@ -140,6 +171,32 @@ export function StarterPicker({ existing, profile: savedProfile, today, onAdd }:
               </label>
             </div>
           </fieldset>
+        ) : null}
+        {features.includes('lawn') ? (
+          <div className="field zip-field">
+            <label className="field-label" htmlFor="profile-zip">
+              ZIP code <span className="optional">optional, for local lawn dates</span>
+            </label>
+            <input
+              id="profile-zip"
+              className="input zip-input"
+              inputMode="numeric"
+              autoComplete="postal-code"
+              maxLength={5}
+              value={zip}
+              placeholder="e.g. 43210"
+              onChange={(event) => setZip(event.target.value.replace(/\D/g, '').slice(0, 5))}
+            />
+            <p className="field-hint" aria-live="polite">
+              {zoneStatus === 'loading'
+                ? 'Looking up your zone…'
+                : zoneStatus === 'found' && zone
+                  ? `Zone ${zone} — lawn dates are set for your area. It stays on this device.`
+                  : zoneStatus === 'unknown'
+                    ? 'No zone data for that ZIP, so typical dates are used.'
+                    : 'Without it, lawn dates follow typical mid-US timing.'}
+            </p>
+          </div>
         ) : null}
         <div className="picker-footer">
           <span className="picker-count">{features.length ? `${features.length} selected` : 'None is fine too'}</span>
@@ -262,9 +319,15 @@ export function StarterPicker({ existing, profile: savedProfile, today, onAdd }:
         <button type="button" className="button ghost" onClick={() => setStep('home')}>
           <BackIcon /> Back
         </button>
-        <button type="button" className="button primary" disabled={count === 0} onClick={() => setStep('when')}>
-          Continue{count ? ` with ${count}` : ''}
-        </button>
+        {count ? (
+          <button type="button" className="button primary" onClick={() => setStep('when')}>
+            Continue with {count}
+          </button>
+        ) : (
+          <button type="button" className="button primary" onClick={() => onAdd([], profile)}>
+            Done
+          </button>
+        )}
       </div>
     </div>
   );

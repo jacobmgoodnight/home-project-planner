@@ -35,7 +35,11 @@ If you have a lawn, pick your grass type and the suggestions include a yearly fe
 | Aerate & overseed · around Sep 15 | Last feeding · around Sep 1 |
 | Winterizer · around Nov 1 | |
 
-Both include *Service lawn mower* around Mar 1. Dates follow common guidance (soil temperature cues are in each job's tip). Edit them for your area.
+Both include *Service lawn mower* around Mar 1. Those are typical mid-US dates.
+
+**Local dates:** enter your ZIP code in the home profile and the plan is timed for your area instead. The app looks up your USDA hardiness zone (e.g. 6b), estimates your average last spring and first fall frost, and sets each job relative to them. For example, crabgrass preventer goes on about 10 days before the last spring frost, and cool-season fall feeding about 7 weeks before the first fall frost. The ZIP lookup table ships with the app (about 11 KB compressed), so your ZIP code never leaves the device. Adding a ZIP later moves lawn jobs that still have their suggested dates; dates you changed yourself stay put. Zones describe winter lows, so frost dates are estimates. The tips give soil-temperature cues, and every date can be edited.
+
+Hardiness zone data: 2023 USDA Plant Hardiness Zone Map, ZIP code data from the [PRISM Climate Group, Oregon State University](https://prism.oregonstate.edu/phzm/). `scripts/build-zone-data.py` rebuilds `src/lib/zone-data.ts` from the published files.
 
 ### Order ahead
 
@@ -58,7 +62,9 @@ Give a job a supply and leave its spares at 0, and an **Order ahead** card appea
 
 **Menu → Add to calendar** turns jobs into repeating all-day events in your phone's or computer's calendar. Each event starts on the job's next due date and has an alert at **9 AM on the day** or **6 PM the day before**. You get reminders even when the app is closed. Each job's details also have a **Calendar** button for adding just that one.
 
-It's a snapshot. Your calendar doesn't know when you mark a job done in the app, so if you do one late its calendar dates stay where they were. Add it again after a big change. Google Calendar ignores alerts in imported files and uses its own default notifications.
+- **Order reminders:** with *Remind me to order supplies* on, jobs that have a supply get a second repeating event, "📦 Order 16×25×1 filter", a week before each due date.
+- **Keeping it in step:** your calendar doesn't know when you mark a job done in the app. The app remembers what it added to this device's calendar, and when a job's next due date no longer matches (done late, snoozed, interval changed) a banner says so. **Update** re-exports just those jobs. Most calendars replace the old event, because it has the same ID; if you see a duplicate, delete the older one.
+- Google Calendar ignores alerts in imported files and uses its own default notifications.
 
 ## Your data
 

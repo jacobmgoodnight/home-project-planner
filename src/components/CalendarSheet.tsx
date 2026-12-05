@@ -9,13 +9,19 @@ interface CalendarSheetProps {
   tasks: readonly Task[];
   reminder: ReminderTime;
   onReminderChange(value: ReminderTime): void;
+  orderReminders: boolean;
+  onOrderRemindersChange(value: boolean): void;
+  /** Jobs to check initially (default: all). */
+  initialSelection?: readonly string[];
   onClose(): void;
   onExport(tasks: Task[]): void;
 }
 
 /** Choose jobs and an alert time, then download an .ics file for the phone's calendar. */
-export function CalendarSheet({ tasks, reminder, onReminderChange, onClose, onExport }: CalendarSheetProps) {
-  const [chosen, setChosen] = useState<Set<string>>(() => new Set(tasks.map((task) => task.id)));
+export function CalendarSheet(props: CalendarSheetProps) {
+  const { tasks, reminder, onReminderChange, orderReminders, onOrderRemindersChange, initialSelection, onClose, onExport } = props;
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(initialSelection ?? tasks.map((task) => task.id)));
+  const anySupply = tasks.some((task) => chosen.has(task.id) && task.supply);
   const selected = tasks.filter((task) => chosen.has(task.id));
   const allChosen = selected.length === tasks.length;
 
@@ -60,6 +66,23 @@ export function CalendarSheet({ tasks, reminder, onReminderChange, onClose, onEx
         </div>
       </fieldset>
 
+      {anySupply ? (
+        <label className="switch-row calendar-field">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={orderReminders}
+            aria-labelledby="order-reminders-title"
+            aria-describedby="order-reminders-hint"
+            onChange={(event) => onOrderRemindersChange(event.target.checked)}
+          />
+          <span>
+            <span className="switch-title" id="order-reminders-title">Remind me to order supplies</span>
+            <span className="muted" id="order-reminders-hint">A week before jobs that need something, like filters.</span>
+          </span>
+        </label>
+      ) : null}
+
       <div className="field calendar-field">
         <div className="field-row">
           <span className="field-label">Jobs</span>
@@ -88,8 +111,8 @@ export function CalendarSheet({ tasks, reminder, onReminderChange, onClose, onEx
       </div>
 
       <p className="fine-print">
-        Your calendar won’t know when you mark a job done here, so if you finish one late its calendar dates stay put. Add it again after a big
-        change. Google Calendar uses its own alert settings for imported events.
+        Your calendar won’t know when you mark a job done here. If its dates fall out of step, this app will offer to update them. Most calendars
+        replace the old event; if you see a duplicate, delete the older one. Google Calendar uses its own alert settings for imported events.
       </p>
     </Sheet>
   );
