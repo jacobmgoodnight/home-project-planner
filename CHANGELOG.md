@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.4.0 — 2026-12-13 — Safer data, easier daily use, a look back
+
+**Protecting your data**
+- **Backup reminder:** a week after you start, then when this device's last backup is a month old. *Later* snoozes it for a week, and the menu shows when you last backed up.
+- **"A new version is ready" banner** with Reload, so an open Home Screen app picks up updates.
+
+**Easier daily use**
+- **Correct history:** tap a logged entry to change its date, cost or note.
+- **Photos in Home info:** up to 6 per entry (e.g. the model/serial label), shrunk on the phone. The linked job shows a thumbnail and opens the entry.
+- **Search** across names, notes, supplies, areas, checklist steps and linked home info.
+- **By date / By area** view, with an optional area on each job.
+- **Checklists:** any job can have steps to tick off; ticks reset when it's done.
+
+**A look back**
+- **Your year:** jobs done, on-time rate, money spent, supplies used, busiest month and most-done job.
+- **Seasonal checklists:** *Spring check* and *Fall prep* (7 steps each), suggested on the home screen around the right time of year and also in Suggestions.
+
+Data format version 7 (task `area`, `steps`, `stepsDone`; home info `photos`). Versions 4–6 are upgraded automatically.
+
 ## 2.3.0 — 2026-12-03 — Local lawn dates and smarter calendar reminders
 
 - **Lawn dates for your ZIP code.** Enter a ZIP in the home profile and the lawn plan is timed from your USDA hardiness zone's estimated frost dates instead of mid-US averages. The lookup table (2023 USDA zones by ZIP, from the PRISM Climate Group) ships with the app and loads only when needed, so the ZIP never leaves the device. Adding a ZIP later moves lawn jobs that still have their suggested dates.

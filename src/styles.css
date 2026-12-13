@@ -1674,3 +1674,268 @@ dialog.sheet:has(.sheet-footer) .toast-region {
 .calendar-banner .icon-button {
   flex: none;
 }
+
+/* ---------- 2.4: search, grouping, seasonal, backup ---------- */
+.search-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+  color: var(--muted);
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.empty-search {
+  padding: 24px 4px;
+}
+
+.view-toggle {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 14px;
+}
+
+.chip.small {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 0.875rem;
+}
+
+.seasonal-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 12px 8px 12px 14px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+}
+
+.seasonal-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.seasonal-text .task-meta {
+  white-space: normal;
+}
+
+.seasonal-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.backup-banner {
+  flex-wrap: wrap;
+}
+
+.backup-banner > span:not(.banner-actions) {
+  flex: 1 1 180px;
+}
+
+.banner-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+  margin-left: auto;
+}
+
+/* ---------- 2.4: checklist & history edit ---------- */
+.steps {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.step input {
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+
+.step.is-done span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.history-main {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.history-main .history-note {
+  display: block;
+}
+
+.history li.history-editing {
+  display: block;
+}
+
+.history-form {
+  margin-top: 0;
+}
+
+/* ---------- 2.4: photos ---------- */
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 8px;
+}
+
+.photo {
+  position: relative;
+}
+
+.photo-open,
+.photo-add {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.photo-open img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photo-add {
+  align-content: center;
+  gap: 4px;
+  border-style: dashed;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.photo-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  color: #ffffff;
+}
+
+.photo-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 16px;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: rgba(0, 0, 0, 0.88);
+}
+
+.photo-viewer img {
+  max-width: 100%;
+  max-height: 80vh;
+  border-radius: 12px;
+}
+
+.item-thumb {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 11px;
+  object-fit: cover;
+}
+
+.item-open {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+/* ---------- 2.4: your year ---------- */
+.year-headline {
+  display: grid;
+  margin: 18px 0 16px;
+}
+
+.year-empty {
+  margin-top: 16px;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  margin: 0;
+}
+
+.stat {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.stat dt {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.stat dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat .muted,
+.stat .link-button {
+  font-size: 0.8125rem;
+  justify-self: start;
+}
+
+.year-top {
+  margin-top: 16px;
+}

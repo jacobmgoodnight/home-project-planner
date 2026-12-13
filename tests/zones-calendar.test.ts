@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { calendarFile, driftedTasks, exportRecord, isOnSeries, parseExportRecords } from '../src/lib/calendar.ts';
-import { completeTask, createTask, emptyData, parseData, setDueDate, updateTask } from '../src/lib/model.ts';
+import { DATA_VERSION, completeTask, createTask, emptyData, parseData, setDueDate, updateTask } from '../src/lib/model.ts';
 import { STARTERS, seasonMonthDay } from '../src/lib/starters.ts';
 import * as table from '../src/lib/zone-data.ts';
 import { dateForZone, frostDates, lookupZone, zoneForZip } from '../src/lib/zones.ts';
@@ -52,7 +52,7 @@ test('lawn plan dates follow the zone, with typical dates as the fallback', () =
 
 test('profile ZIP and zone are validated; version 5 documents upgrade', () => {
   const v5 = { app: 'home-project-planner', version: 5, tasks: [], items: [], profile: { features: ['lawn'], grass: 'cool' } };
-  assert.equal(parseData(v5)?.version, 6);
+  assert.equal(parseData(v5)?.version, DATA_VERSION);
   const good = { ...emptyData(), profile: { features: ['lawn'], grass: 'cool', zip: '43210', zone: '6b' } };
   assert.deepEqual(parseData(good)?.profile, { features: ['lawn'], grass: 'cool', zip: '43210', zone: '6b' });
   assert.equal(parseData({ ...good, profile: { features: [], zip: '4321' } }), null);

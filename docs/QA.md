@@ -13,6 +13,7 @@ Automated and headless-browser checks don't replace trying the app on a real pho
 - [x] Version 5: fixed schedules (late, early and much-earlier completions; no month-end drift), next seasonal date, spares used up on completion, order-ahead window, yearly cost totals and money parsing, version 4 upgrade, item/profile/cost validation, missing-item links dropped, profile-based suggestions
 - [x] Hardiness zones: 10 real ZIPs (including Alaska, Hawaii and Puerto Rico) match the PRISM source; invalid and uncovered ZIPs return no zone; frost estimates for half zones and extreme zones; lawn dates from the zone keep each plan in order (cool-season plan in zones 3–10, warm-season in 5–10); version 5 → 6 upgrade; ZIP/zone validation
 - [x] Order reminders a week ahead (or from the next cycle when the job is due within a week); calendar drift: done on time stays in step, done late or interval changed is flagged, overdue and unexported jobs ignored; remembered exports read defensively
+- [x] 2.4: history corrections move the schedule and validate dates; checklist steps tick, reset on completion and keep IDs through edits; areas default from suggestions; seasonal cards appear from 30 days before to 14 days after and respect dismissals; year review counts, punctuality and spending; backup nudge timing and snooze; version 7 photo/step validation and v6 upgrade; update check reads the module script
 - [x] Calendar export: one repeating all-day event per job on its next due date, overdue jobs start today, recurrence for every unit and month ends, alert options, text escaping, 75-octet line folding, CRLF line endings
 
 ## Scripted headless-browser checks (Chromium, December 1, 2026)
@@ -28,6 +29,7 @@ Automated and headless-browser checks don't replace trying the app on a real pho
 - [x] Custom job with "Same dates every time"; data saved by version 4 loads after the upgrade
 - [x] ZIP 43210 shows zone 6b and local lawn dates; adding ZIP 59718 later moves the six lawn jobs that still had suggested dates
 - [x] Order-supplies switch in Add to calendar; the file has the order event; snoozing an exported job shows the "moved" banner, and Update re-exports just that job (banner gone, also after a reload)
+- [x] 2.4 walkthrough (clock set to Sep 10): Fall prep card added with its checklist; backup banner cleared by backing up; search by supply and by checklist text; By area grouping; history entry edited; Home info photo added, viewed and shown as a thumbnail; Your year numbers; update banner and Reload
 - [x] Add to calendar from the menu (choose jobs and alert time, which is remembered) and from a job's details; the downloaded file contains the expected events
 - [x] Upgrade on the same URL: the old app's service worker hands over, its `hpp-home-project-planner-v11` cache is replaced, another app's cache is untouched, and an offline reload works
 - [x] Layout at 320px and 390px wide and on desktop, in light and dark mode; no console errors
@@ -41,3 +43,5 @@ Automated and headless-browser checks don't replace trying the app on a real pho
 - [ ] Backup on one device and restore on another
 - [ ] VoiceOver / TalkBack pass over the list, the check buttons and the sheets
 - [ ] Leave the app open past midnight and check that due labels update
+- [ ] Taking a label photo with the iPhone camera (and the photo library) in the Home Screen app; backup size with several photos
+- [ ] After a real release, the "new version" banner appears in the open Home Screen app and Reload picks it up

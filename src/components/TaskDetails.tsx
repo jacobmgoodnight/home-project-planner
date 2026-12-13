@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { addDays, formatDate } from '../lib/dates.ts';
 import { formatMoney, parseMoney } from '../lib/costs.ts';
 import { LIMITS, sortedHistory } from '../lib/model.ts';
-import type { CompletionDetails, HomeItem } from '../lib/model.ts';
+import type { CompletionChanges, CompletionDetails, HomeItem } from '../lib/model.ts';
+import { HistoryEntry } from './HistoryEntry.tsx';
 import { agoLabel, dueLabel, frequencyLabel, untilLabel } from '../lib/schedule.ts';
 import type { TaskView } from '../lib/schedule.ts';
 import { findStarter } from '../lib/starters.ts';
-import { CalendarIcon, CheckIcon, ClockIcon, CloseIcon, EditIcon, ExternalIcon, TrashIcon } from './Icons.tsx';
+import { CalendarIcon, CheckIcon, ClockIcon, EditIcon, ExternalIcon, TrashIcon } from './Icons.tsx';
 import { Sheet } from './Sheet.tsx';
 import { statusTone } from './TaskRow.tsx';
 
@@ -22,6 +23,9 @@ interface TaskDetailsProps {
   /** A date pins the next due date; null returns to the normal schedule. */
   onReschedule(date: string | null): void;
   onRemoveEntry(id: string): void;
+  onEditEntry(id: string, changes: CompletionChanges): void;
+  onToggleStep(id: string): void;
+  onOpenItem(): void;
   onEdit(): void;
   onAddToCalendar(): void;
   onDelete(): void;
@@ -31,7 +35,7 @@ type Panel = 'none' | 'log' | 'reschedule' | 'delete';
 
 const HISTORY_PREVIEW = 6;
 
-export function TaskDetails({ view, item, today, onClose, onDone, onSpares, onUndoToday, onReschedule, onRemoveEntry, onEdit, onAddToCalendar, onDelete }: TaskDetailsProps) {
+export function TaskDetails({ view, item, today, onClose, onDone, onSpares, onUndoToday, onReschedule, onRemoveEntry, onEditEntry, onToggleStep, onOpenItem, onEdit, onAddToCalendar, onDelete }: TaskDetailsProps) {
   const { task, due, days, last } = view;
   const [panel, setPanel] = useState<Panel>('none');
   const [logDate, setLogDate] = useState(today);
@@ -186,6 +190,30 @@ export function TaskDetails({ view, item, today, onClose, onDone, onSpares, onUn
         </div>
       ) : null}
 
+      {task.steps?.length ? (
+        <section className="details-section">
+          <h3 className="section-label">
+            Checklist <span className="count">{(task.stepsDone ?? []).length} of {task.steps.length}</span>
+          </h3>
+          <ul className="steps">
+            {task.steps.map((step) => {
+              const done = (task.stepsDone ?? []).includes(step.id);
+              return (
+                <li key={step.id}>
+                  <label className={`step${done ? ' is-done' : ''}`}>
+                    <input type="checkbox" checked={done} onChange={() => onToggleStep(step.id)} />
+                    <span>{step.text}</span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          {(task.stepsDone ?? []).length === task.steps.length && last !== today ? (
+            <p className="field-hint">All checked — tap “Done today” to finish this round.</p>
+          ) : null}
+        </section>
+      ) : null}
+
       {task.supply || task.spares !== undefined ? (
         <section className="details-section">
           <h3 className="section-label">What you need</h3>
@@ -211,11 +239,21 @@ export function TaskDetails({ view, item, today, onClose, onDone, onSpares, onUn
         <section className="details-section">
           <h3 className="section-label">For</h3>
           <div className="item-card">
-            <span className="task-icon small" aria-hidden="true">{item.icon}</span>
-            <span className="import-text">
-              <span className="import-name">{item.name}</span>
-              <span className="muted">{[item.model && `Model ${item.model}`, item.warrantyUntil && warrantyText(item.warrantyUntil, today)].filter(Boolean).join(' · ') || 'Home info'}</span>
-            </span>
+            <button type="button" className="item-open" onClick={onOpenItem} aria-label={`Open ${item.name} in Home info`}>
+              {item.photos?.length ? (
+                <img className="item-thumb" src={item.photos[0].dataUrl} alt="" />
+              ) : (
+                <span className="task-icon small" aria-hidden="true">{item.icon}</span>
+              )}
+              <span className="import-text">
+                <span className="import-name">{item.name}</span>
+                <span className="muted">
+                  {[item.model && `Model ${item.model}`, item.warrantyUntil && warrantyText(item.warrantyUntil, today), item.photos?.length ? `${item.photos.length} photo${item.photos.length === 1 ? '' : 's'}` : '']
+                    .filter(Boolean)
+                    .join(' · ') || 'Home info'}
+                </span>
+              </span>
+            </button>
             {item.link ? (
               <a className="link-out compact" href={item.link} target="_blank" rel="noopener noreferrer">
                 <ExternalIcon /> Manual
@@ -246,22 +284,13 @@ export function TaskDetails({ view, item, today, onClose, onDone, onSpares, onUn
         ) : (
           <ul className="history">
             {visibleHistory.map((entry) => (
-              <li key={entry.id}>
-                <div>
-                  <span className="history-date">{formatDate(entry.date, today, undefined, true)}</span>
-                  <span className="muted"> · {agoLabel(entry.date, today)}</span>
-                  {entry.costCents ? <span className="history-cost"> · {formatMoney(entry.costCents)}</span> : null}
-                  {entry.note ? <p className="history-note">{entry.note}</p> : null}
-                </div>
-                <button
-                  type="button"
-                  className="icon-button subtle"
-                  aria-label={`Remove ${formatDate(entry.date, today)} from history`}
-                  onClick={() => onRemoveEntry(entry.id)}
-                >
-                  <CloseIcon width={16} height={16} />
-                </button>
-              </li>
+              <HistoryEntry
+                key={entry.id}
+                entry={entry}
+                today={today}
+                onSave={(changes) => onEditEntry(entry.id, changes)}
+                onRemove={() => onRemoveEntry(entry.id)}
+              />
             ))}
           </ul>
         )}

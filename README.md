@@ -15,7 +15,8 @@ Version 2 is a ground-up rebuild of the original planner. The original tried to 
 
 The home screen groups jobs into **Due now** (overdue or due today), **Coming up** (next 7 days) and **Later**. Tap a job to see its details, where you can:
 
-- **Log details**: record the date, **what it cost** and a note.
+- **Log details**: record the date, **what it cost** and a note. Tap any **history** entry later to correct its date, cost or note.
+- **Checklist**: jobs can have steps to tick off (for example *Fall prep*). The ticks reset when the job is done.
 - **Snooze** (or **Change date** if it isn't due yet): push it to tomorrow, 3 days, a week, 2 weeks or a date you choose.
 - See its **history**, remove an entry logged by mistake, and read a short **tip** (built-in jobs only).
 - Track **what you need** (e.g. "16×25×1 MERV 8 filter") and how many spares you have. Doing the job uses one up.
@@ -45,10 +46,20 @@ Hardiness zone data: 2023 USDA Plant Hardiness Zone Map, ZIP code data from the 
 
 Give a job a supply and leave its spares at 0, and an **Order ahead** card appears on the home screen 3 weeks before it's due, with **Buy** (your reorder link) and **Got it** (adds a spare). Doing the job uses up a spare, so the reminder comes back next time you're out.
 
-### Home info and costs
+### Home info, costs and your year
 
-- **Menu → Home info**: appliances and anything else worth remembering: model, serial, warranty date, manual link and notes such as paint color codes. Link jobs to them from the job's edit form.
+- **Menu → Home info**: appliances and anything else worth remembering: model, serial, warranty date, manual link, notes such as paint color codes, and up to 6 **photos** (e.g. the model/serial label). Photos are shrunk on the phone before saving. Link jobs to an entry from the job's edit form; the job's details then show it, and tapping it opens the entry.
 - **Menu → Costs**: what you've logged per year, with a total and a breakdown by job.
+- **Menu → Your year**: jobs done, how many were on time (within a week of due), money spent, supplies used, the busiest month and the most-done job.
+
+### Finding things
+
+- **Search** (magnifier in the header, from 5 jobs up) matches names, notes, supplies, areas, checklist steps and linked home info.
+- **By date / By area** switches the home list between due-date sections and areas such as *Kitchen & laundry* or *Lawn*. A job's area comes from its suggestion group unless you set one in the edit form.
+
+### Seasonal checklists
+
+*Spring check* (around Apr 1) and *Fall prep* (around Oct 1) are yearly jobs with a checklist of 7 quick checks each. A card suggests them on the home screen from a month before until two weeks after their date; dismiss it and it won't come back that year. They're also in Suggestions.
 
 ### Scheduling rules
 
@@ -69,10 +80,14 @@ Give a job a supply and leave its spares at 0, and an **Order ahead** card appea
 ## Your data
 
 - Everything is stored **on this device only**, in the browser's IndexedDB. Nothing is sent anywhere, and there's no account or tracking. Version 2 doesn't read the original app's data.
-- Use **Menu → Back up to a file** now and then, and before switching phones. A backup includes jobs, history, costs, home info and your home profile. **Restore from a file** replaces everything on this device after asking you to confirm, and can be undone right after.
+- Use **Menu → Back up to a file** now and then, and before switching phones. A backup includes jobs, history, costs, home info (with photos) and your home profile. The home screen reminds you a week after you start, then whenever your last backup on this device is a month old (*Later* snoozes it for a week). **Restore from a file** replaces everything on this device after asking you to confirm, and can be undone right after.
 - **iPhone:** add the app to your Home Screen (Share → Add to Home Screen). Safari may clear stored data for websites you haven't visited recently. Home Screen apps are counted separately, so their data stays as long as you keep using them. The app shows a dismissible tip about this.
 - The app works offline once it has loaded.
 - The app shares the `jacobmgoodnight.github.io` origin with other GitHub Pages apps, so scripts from those apps could read its local data. Only host trusted apps there.
+
+## Updates
+
+The app works offline, so an open Home Screen app keeps running the version it started with. When it comes back to the foreground it checks for a newer release and shows **A new version of the app is ready — Reload**.
 
 ## Development
 

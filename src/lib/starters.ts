@@ -1,4 +1,5 @@
-import type { Feature, Grass, HomeProfile, Unit } from './model.ts';
+import type { Feature, Grass, HomeProfile, Task, Unit } from './model.ts';
+import { addDays, daysBetween } from './dates.ts';
 import { dateForZone } from './zones.ts';
 import type { FrostTiming, MonthDay } from './zones.ts';
 
@@ -18,11 +19,13 @@ export interface Starter {
   grass?: Grass;
   /** Seasonal job: due every year around this date, on a fixed schedule. */
   season?: MonthDay;
-  /** With a known hardiness zone, the date comes from estimated frost dates instead. */
+  /** With a known hardiness zone, the date comes from estimated frost days instead. */
   timing?: FrostTiming;
+  /** Checklist for a seasonal round-up job. */
+  steps?: readonly string[];
 }
 
-export const STARTER_GROUPS = ['Air & heating', 'Water', 'Kitchen & laundry', 'Safety', 'Lawn', 'Pool', 'Outside & garage'] as const;
+export const STARTER_GROUPS = ['Seasonal', 'Air & heating', 'Water', 'Kitchen & laundry', 'Safety', 'Lawn', 'Pool', 'Outside & garage'] as const;
 export type StarterGroup = (typeof STARTER_GROUPS)[number];
 
 /**
@@ -30,6 +33,34 @@ export type StarterGroup = (typeof STARTER_GROUPS)[number];
  * change; equipment manuals always win.
  */
 export const STARTERS: readonly Starter[] = [
+  {
+    id: 'spring-check', name: 'Spring check', icon: '🌷', every: 1, unit: 'year', group: 'Seasonal',
+    season: { month: 4, day: 1 },
+    tip: 'A quick walk-around after winter. Tick off each step as you go.',
+    steps: [
+      'Turn on outdoor faucets and check hoses for leaks',
+      'Look over the roof and siding for winter damage (from the ground)',
+      'Clear gutters and downspouts',
+      'Clean window screens and check for tears',
+      'Get the AC ready: new filter, clear leaves around the outdoor unit',
+      'Check caulking around tubs, sinks and windows',
+      'Switch ceiling fans to counterclockwise',
+    ],
+  },
+  {
+    id: 'fall-prep', name: 'Fall prep', icon: '🍁', every: 1, unit: 'year', group: 'Seasonal',
+    season: { month: 10, day: 1 },
+    tip: 'Get the house ready for cold weather before the first freeze.',
+    steps: [
+      'Disconnect hoses and shut off outdoor faucets',
+      'Test the furnace and put in a fresh filter',
+      'Check weatherstripping on doors and windows',
+      'Clean gutters once the leaves are down',
+      'Test smoke and CO alarms',
+      'Switch ceiling fans to clockwise',
+      'Store patio furniture; add fuel stabilizer to the mower',
+    ],
+  },
   {
     id: 'air-filter', name: 'Replace HVAC air filter', icon: '🌬️', every: 1, unit: 'month', group: 'Air & heating', preselect: true,
     tip: 'Write the filter size (like 16×25×1) in the notes so you always buy the right one.',
@@ -204,6 +235,42 @@ export function seasonMonthDay(starter: Starter, zone?: string): MonthDay | unde
   return zone && starter.timing ? dateForZone(starter.timing, zone) : starter.season;
 }
 
+/** Areas offered when editing a job (free text is allowed too). */
+export const AREAS: readonly string[] = [
+  'Air & heating', 'Water', 'Kitchen & laundry', 'Bathroom', 'Safety', 'Lawn', 'Pool', 'Outside & garage', 'Basement', 'Whole house',
+];
+
+/** A job's area: its own, else its suggestion's group, else "Other". Seasonal round-ups count as "Whole house". */
+export function taskArea(task: Pick<Task, 'area' | 'starterId'>): string {
+  if (task.area) return task.area;
+  const group = findStarter(task.starterId)?.group;
+  return group === 'Seasonal' ? 'Whole house' : (group ?? 'Other');
+}
+
+/** Days before a seasonal round-up's date when the home screen starts suggesting it. */
+export const SEASONAL_LEAD_DAYS = 30;
+
+/**
+ * The seasonal checklist worth suggesting right now: from a month before its date until
+ * two weeks after, unless the home already has it or it was dismissed this year.
+ */
+export function seasonalSuggestion(tasks: readonly Task[], today: string, dismissed: readonly string[]): { starter: Starter; date: string } | undefined {
+  const year = today.slice(0, 4);
+  for (const starter of STARTERS) {
+    if (starter.group !== 'Seasonal' || !starter.season) continue;
+    if (tasks.some((task) => task.starterId === starter.id) || dismissed.includes(`${starter.id}:${year}`)) continue;
+    const date = `${year}-${String(starter.season.month).padStart(2, '0')}-${String(starter.season.day).padStart(2, '0')}`;
+    const days = daysBetween(today, date);
+    if (days <= SEASONAL_LEAD_DAYS && days >= -14) return { starter, date };
+  }
+  return undefined;
+}
+
+/** First due date for a seasonal job added from the home-screen card: this year's date, even if just past. */
+export function seasonalFirstDate(date: string, today: string): string {
+  return date < addDays(today, -14) ? today : date;
+}
+
 /** Whether a suggestion applies to a home with this profile. */
 export function starterApplies(starter: Starter, profile: HomeProfile | undefined): boolean {
   const features = profile?.features ?? [];
@@ -220,7 +287,7 @@ export function starterPreselected(starter: Starter, profile: HomeProfile | unde
 /** Icons offered when creating or editing a task. */
 export const ICONS: readonly string[] = [
   '🌬️', '💧', '🚿', '🚰', '💦', '🧂', '🌡️', '🔥', '🚨', '🔋', '🧯', '🍽️', '🍳', '🧊', '🧼', '🧺',
-  '🍂', '❄️', '🌱', '🌿', '🌼', '🌾', '🍁', '🌳', '🏊', '🚽', '🧪', '🚪', '🏠', '🔧', '💡', '🔌', '🧹', '🚗', '🐾', '📦',
+  '🍂', '❄️', '🌷', '🌱', '🌿', '🌼', '🌾', '🍁', '🌳', '🏊', '🚽', '🧪', '🚪', '🏠', '🔧', '💡', '🔌', '🧹', '🚗', '🐾', '📦',
 ];
 
 /** Icons for home info entries. */
