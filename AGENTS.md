@@ -11,12 +11,14 @@ Version 2 (December 2026) replaced the original multi-tab planner with a focused
 
 ## Data and persistence
 
-- Stored in IndexedDB database `home-project-planner-v2`, object store `app`, key `data`, as `{ app: 'home-project-planner', version: 6, tasks, items, profile? }`. `parseData` upgrades version 4 and 5 documents. See `docs/DATA_MODEL.md`.
+- Stored in IndexedDB database `home-project-planner-v2`, object store `app`, key `data`, as `{ app: 'home-project-planner', version: 7, tasks, items, profile? }`. `parseData` upgrades versions 4–6. See `docs/DATA_MODEL.md`.
 - `src/lib/model.ts#parseData` validates every stored document and backup file. Invalid data is **rejected, never guessed at**. If stored data can't be read, the app shows a recovery screen and doesn't overwrite it unless the user chooses *Start fresh*.
 - If you change the stored shape, bump `DATA_VERSION`, add a migration from the previous version and tests, and update `docs/DATA_MODEL.md` and `CHANGELOG.md`.
 - If IndexedDB is unavailable (e.g. some private-browsing modes), the app still runs, keeping data in memory, and shows a permanent warning that changes won't be kept.
 - `src/lib/saver.ts` serializes whole-document saves. Only the newest document counts as saved. Failures show a *Try again* banner, and closing the tab with unsaved changes triggers the browser's warning.
 - Version 2 deliberately doesn't import the original app's data. The owner decided v1 data doesn't need carrying over. Leave the old `home-project-planner-v1` database alone: don't write to it or delete it.
+- Home info photos are stored inside the document as compressed JPEG data URLs (`src/photos.ts`, max 1600px, ≤ 900,000 characters, 6 per item). They make backups bigger; keep the limits.
+- The backup reminder (`lib/backup-reminder.ts`), seasonal card dismissals and the By date/By area choice are per-device `localStorage` prefs, not task data.
 - Keep `src/lib/` free of DOM APIs and use only erasable TypeScript syntax (enforced by `erasableSyntaxOnly`), so Node can run the tests directly.
 
 ## Suggestions and lawn plan
@@ -26,6 +28,10 @@ Version 2 (December 2026) replaced the original multi-tab planner with a focused
 - `src/lib/zone-data.ts` is **generated** by `scripts/build-zone-data.py` from the 2023 USDA PHZM ZIP files (PRISM Climate Group, Oregon State University). Don't edit it by hand. It's loaded with a dynamic `import()` so it stays out of the main bundle. Never send the ZIP code anywhere; the lookup is offline by design.
 - When the zone changes, `App.applySuggestions` moves only lawn jobs whose anchor still matches the previously suggested date.
 - Frequencies and tips are household starting points, not manufacturer or agronomy rules. Keep tips short, practical and hedged ("about", "shift the date for your area").
+
+## Updates
+
+- `src/updates.ts` shows "A new version of the app is ready" when the service worker takes over from an older one, or when the live page's module script differs from the running one (checked on returning to the foreground, at most every 30 minutes). Ordinary releases don't change `sw.js`, so don't rely on the service worker alone.
 
 ## Calendar export
 

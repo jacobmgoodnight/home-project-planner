@@ -26,3 +26,5 @@ export const EditIcon = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><path d="M4 
 export const InstallIcon = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><rect x="6" y="2.5" width="12" height="19" rx="2.5" /><path d="M12 7v7M9 11l3 3 3-3" /></Svg>;
 export const HomeIcon = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><path d="M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-5h4v5" /></Svg>;
 export const CoinIcon = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><circle cx="12" cy="12" r="8.5" /><path d="M14.8 9.2c-.5-.9-1.6-1.4-2.8-1.4-1.6 0-2.8.8-2.8 2s1.2 1.7 2.8 2.1 2.8.9 2.8 2.1-1.2 2.1-2.8 2.1c-1.3 0-2.4-.6-2.9-1.5M12 6.5v11" /></Svg>;
+export const SearchIcon = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></Svg>;
+export const ChartIcon = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><path d="M5 20V10M12 20V4M19 20v-7" /></Svg>;

@@ -1,9 +1,11 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { DEFAULT_ITEM_ICON, LIMITS, cleanName, normalizeLink } from '../lib/model.ts';
-import type { HomeItem, ItemDraft, Task } from '../lib/model.ts';
+import { todayString } from '../lib/dates.ts';
+import { DEFAULT_ITEM_ICON, LIMITS, cleanName, newId, normalizeLink } from '../lib/model.ts';
+import type { HomeItem, ItemDraft, Photo, Task } from '../lib/model.ts';
+import { photoFromFile } from '../photos.ts';
 import { ITEM_ICONS } from '../lib/starters.ts';
-import { PlusIcon, TrashIcon } from './Icons.tsx';
+import { CloseIcon, PlusIcon, TrashIcon } from './Icons.tsx';
 import { Sheet } from './Sheet.tsx';
 import { warrantyText } from './TaskDetails.tsx';
 
@@ -56,6 +58,7 @@ export function HomeInfoList({ items, tasks, today, onClose, onOpen, onAdd }: Ho
             const detail = [
               item.model && `Model ${item.model}`,
               item.warrantyUntil && warrantyText(item.warrantyUntil, today),
+              item.photos?.length ? `${item.photos.length} photo${item.photos.length === 1 ? '' : 's'}` : '',
               jobs ? `${jobs} job${jobs === 1 ? '' : 's'}` : '',
             ]
               .filter(Boolean)
@@ -63,7 +66,11 @@ export function HomeInfoList({ items, tasks, today, onClose, onOpen, onAdd }: Ho
             return (
               <li key={item.id}>
                 <button type="button" className="menu-item" onClick={() => onOpen(item.id)}>
-                  <span className="task-icon small" aria-hidden="true">{item.icon}</span>
+                  {item.photos?.length ? (
+                    <img className="item-thumb" src={item.photos[0].dataUrl} alt="" />
+                  ) : (
+                    <span className="task-icon small" aria-hidden="true">{item.icon}</span>
+                  )}
                   <span className="menu-text">
                     <span className="menu-title">{item.name}</span>
                     {detail ? <span className="menu-detail">{detail}</span> : null}
@@ -100,6 +107,27 @@ export function ItemForm({ item, initialName, initialIcon, linkedJobs, onCancel,
   const [notes, setNotes] = useState(item?.notes ?? '');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [photos, setPhotos] = useState<Photo[]>(item?.photos ?? []);
+  const [viewing, setViewing] = useState<Photo | null>(null);
+  const [photoError, setPhotoError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  async function addPhotos(files: FileList | null) {
+    if (!files?.length) return;
+    setBusy(true);
+    setPhotoError('');
+    const added: Photo[] = [];
+    for (const file of Array.from(files).slice(0, LIMITS.photos - photos.length)) {
+      try {
+        added.push({ id: newId(), dataUrl: await photoFromFile(file), date: todayString() });
+      } catch (error) {
+        setPhotoError(error instanceof Error ? error.message : 'That photo couldn’t be added.');
+      }
+    }
+    setPhotos((current) => [...current, ...added].slice(0, LIMITS.photos));
+    setBusy(false);
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -109,7 +137,7 @@ export function ItemForm({ item, initialName, initialIcon, linkedJobs, onCancel,
     if (normalized === null) next.link = 'That doesn’t look like a web address.';
     setErrors(next);
     if (Object.keys(next).length) return;
-    onSave({ name, icon, model, serial, warrantyUntil: warranty, link: normalized ?? '', notes: notes.trim() });
+    onSave({ name, icon, model, serial, warrantyUntil: warranty, link: normalized ?? '', notes: notes.trim(), photos });
   }
 
   return (
@@ -158,6 +186,44 @@ export function ItemForm({ item, initialName, initialIcon, linkedJobs, onCancel,
             <input className="input" value={serial} maxLength={LIMITS.short} autoCapitalize="characters" onChange={(event) => setSerial(event.target.value)} />
           </label>
         </div>
+        <div className="field">
+          <span className="field-label">Photos <span className="optional">e.g. the model and serial label</span></span>
+          <div className="photo-grid">
+            {photos.map((photo) => (
+              <div key={photo.id} className="photo">
+                <button type="button" className="photo-open" aria-label="View photo" onClick={() => setViewing(photo)}>
+                  <img src={photo.dataUrl} alt="" />
+                </button>
+                <button
+                  type="button"
+                  className="photo-remove"
+                  aria-label="Remove photo"
+                  onClick={() => setPhotos((current) => current.filter((p) => p.id !== photo.id))}
+                >
+                  <CloseIcon width={14} height={14} />
+                </button>
+              </div>
+            ))}
+            {photos.length < LIMITS.photos ? (
+              <button type="button" className="photo-add" disabled={busy} onClick={() => fileInput.current?.click()}>
+                <PlusIcon />
+                <span>{busy ? 'Adding…' : 'Add photo'}</span>
+              </button>
+            ) : null}
+          </div>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={(event) => {
+              void addPhotos(event.target.files);
+              event.target.value = '';
+            }}
+          />
+          {photoError ? <p className="field-error">{photoError}</p> : null}
+        </div>
         <label className="field">
           <span className="field-label">Warranty until <span className="optional">optional</span></span>
           <input type="date" className="input date-input" value={warranty} onChange={(event) => setWarranty(event.target.value)} />
@@ -190,6 +256,12 @@ export function ItemForm({ item, initialName, initialIcon, linkedJobs, onCancel,
           <p className="field-hint">Linked jobs: {linkedJobs.map((task) => task.name).join(', ')}</p>
         ) : null}
       </form>
+      {viewing ? (
+        <div className="photo-viewer" role="dialog" aria-label="Photo">
+          <img src={viewing.dataUrl} alt="" />
+          <button type="button" className="button secondary" onClick={() => setViewing(null)}>Close photo</button>
+        </div>
+      ) : null}
       {item ? (
         confirmDelete ? (
           <div className="panel danger-panel" role="alert">

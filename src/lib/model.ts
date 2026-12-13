@@ -5,9 +5,10 @@ export const APP_ID = 'home-project-planner';
 /**
  * Versions 1–3 were the original app's format (not read by this app). 4 was the first
  * rebuilt format; 5 added home info, supplies, costs, fixed schedules and the home
- * profile; 6 adds the ZIP code and hardiness zone to the profile.
+ * profile; 6 added the ZIP code and hardiness zone to the profile; 7 adds areas and
+ * checklist steps to tasks and photos to home info.
  */
-export const DATA_VERSION = 6;
+export const DATA_VERSION = 7;
 
 export const UNITS = ['day', 'week', 'month', 'year'] as const;
 export type Unit = (typeof UNITS)[number];
@@ -37,6 +38,21 @@ export interface HomeProfile {
   zone?: string;
 }
 
+/** A compressed photo kept inside the document, e.g. of a model/serial label. */
+export interface Photo {
+  id: string;
+  /** data:image/jpeg;base64,… (or png/webp) */
+  dataUrl: string;
+  /** YYYY-MM-DD it was added. */
+  date: string;
+}
+
+/** One item of a job's checklist. */
+export interface Step {
+  id: string;
+  text: string;
+}
+
 /** Something in the home worth keeping details about: an appliance, a system, paint colors. */
 export interface HomeItem {
   id: string;
@@ -49,6 +65,7 @@ export interface HomeItem {
   /** Manual or product page. */
   link: string;
   notes: string;
+  photos?: Photo[];
   createdAt: string;
   updatedAt: string;
 }
@@ -82,6 +99,12 @@ export interface Task {
   spares?: number;
   /** The home item this job is for. */
   itemId?: string;
+  /** Where in the home, e.g. "Kitchen & laundry". Defaults to the suggestion's group. */
+  area?: string;
+  /** Checklist, e.g. for a seasonal "Fall prep" job. */
+  steps?: Step[];
+  /** Steps ticked off in the current round; cleared when the job is done. */
+  stepsDone?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -102,6 +125,9 @@ export const LIMITS = {
   icon: 16,
   every: 999,
   history: 5000,
+  steps: 40,
+  photos: 6,
+  photoChars: 900_000,
   tasks: 2000,
   items: 1000,
   short: 200,
@@ -179,6 +205,8 @@ export interface TaskDraft {
   supply?: string;
   spares?: number;
   itemId?: string;
+  area?: string;
+  steps?: string[];
 }
 
 /** "unknown" means the user isn't sure or never did it: the task starts out due today. */
@@ -203,6 +231,10 @@ export function createTask(draft: TaskDraft, lastDone: LastDone, today: string, 
   if (supply) task.supply = supply.slice(0, LIMITS.short);
   if (isValidSpares(draft.spares)) task.spares = draft.spares;
   if (draft.itemId) task.itemId = draft.itemId;
+  const area = draft.area?.trim();
+  if (area) task.area = area.slice(0, LIMITS.short);
+  const steps = makeSteps(draft.steps ?? []);
+  if (steps.length) task.steps = steps;
   if (draft.anchorDate && isDateString(draft.anchorDate)) {
     // Fixed schedule: the first due date is the anchor itself.
     task.anchorDate = draft.anchorDate;
@@ -243,6 +275,57 @@ export function completeTask(task: Task, date: string, now: Date = new Date(), d
   const next: Task = { ...task, history: [entry, ...task.history], updatedAt: now.toISOString() };
   if (latest === null || date >= latest) delete next.dueDate;
   if (next.spares !== undefined && next.spares > 0) next.spares -= 1;
+  if (latest === null || date >= latest) delete next.stepsDone;
+  return next;
+}
+
+export interface CompletionChanges {
+  date?: string;
+  note?: string;
+  /** null removes the cost. */
+  costCents?: number | null;
+}
+
+/** Corrects a logged completion (date, note or cost). The schedule follows from the history. */
+export function updateCompletion(task: Task, completionId: string, changes: CompletionChanges, now: Date = new Date()): Task {
+  const history = task.history.map((entry) => {
+    if (entry.id !== completionId) return entry;
+    const next: Completion = { ...entry };
+    if (changes.date !== undefined && isDateString(changes.date)) next.date = changes.date;
+    if (changes.note !== undefined) {
+      const note = changes.note.trim().slice(0, LIMITS.note);
+      if (note) next.note = note;
+      else delete next.note;
+    }
+    if (changes.costCents === null || changes.costCents === 0) delete next.costCents;
+    else if (isValidCost(changes.costCents)) next.costCents = changes.costCents;
+    return next;
+  });
+  return { ...task, history, updatedAt: now.toISOString() };
+}
+
+/** Builds checklist steps from lines of text, keeping existing IDs for unchanged text. */
+export function makeSteps(lines: readonly string[], existing: readonly Step[] = []): Step[] {
+  const byText = new Map(existing.map((step) => [step.text, step.id]));
+  const steps: Step[] = [];
+  for (const line of lines) {
+    const text = line.trim().replace(/^[-•*]\s*/, '').slice(0, LIMITS.short);
+    if (!text || steps.length >= LIMITS.steps) continue;
+    steps.push({ id: byText.get(text) ?? newId(), text });
+    byText.delete(text);
+  }
+  return steps;
+}
+
+/** Ticks or unticks one checklist step for the current round. */
+export function toggleStep(task: Task, stepId: string, now: Date = new Date()): Task {
+  const done = new Set(task.stepsDone ?? []);
+  if (done.has(stepId)) done.delete(stepId);
+  else done.add(stepId);
+  const next: Task = { ...task, updatedAt: now.toISOString() };
+  const ids = (task.steps ?? []).map((step) => step.id).filter((id) => done.has(id));
+  if (ids.length) next.stepsDone = ids;
+  else delete next.stepsDone;
   return next;
 }
 
@@ -271,6 +354,10 @@ export interface TaskChanges {
   spares?: number | null;
   /** Empty string unlinks the item. */
   itemId?: string;
+  /** Empty string clears the area. */
+  area?: string;
+  /** Lines of text; an empty list removes the checklist. */
+  steps?: string[];
 }
 
 export function updateTask(task: Task, changes: TaskChanges, now: Date = new Date()): Task {
@@ -299,6 +386,24 @@ export function updateTask(task: Task, changes: TaskChanges, now: Date = new Dat
     if (changes.itemId) next.itemId = changes.itemId;
     else delete next.itemId;
   }
+  if (changes.area !== undefined) {
+    const area = changes.area.trim().slice(0, LIMITS.short);
+    if (area) next.area = area;
+    else delete next.area;
+  }
+  if (changes.steps !== undefined) {
+    const steps = makeSteps(changes.steps, task.steps);
+    if (steps.length) {
+      next.steps = steps;
+      const ids = new Set(steps.map((step) => step.id));
+      const done = (task.stepsDone ?? []).filter((id) => ids.has(id));
+      if (done.length) next.stepsDone = done;
+      else delete next.stepsDone;
+    } else {
+      delete next.steps;
+      delete next.stepsDone;
+    }
+  }
   return next;
 }
 
@@ -316,6 +421,11 @@ export interface ItemDraft {
   warrantyUntil?: string;
   link?: string;
   notes?: string;
+  photos?: Photo[];
+}
+
+export function isPhotoDataUrl(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= LIMITS.photoChars && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value);
 }
 
 export function createItem(draft: ItemDraft, now: Date = new Date()): HomeItem {
@@ -341,6 +451,11 @@ function applyItemDraft(item: HomeItem, draft: ItemDraft, now: Date): HomeItem {
   if (draft.warrantyUntil !== undefined) {
     if (isDateString(draft.warrantyUntil)) next.warrantyUntil = draft.warrantyUntil;
     else delete next.warrantyUntil;
+  }
+  if (draft.photos !== undefined) {
+    const photos = draft.photos.filter((photo) => isPhotoDataUrl(photo.dataUrl)).slice(0, LIMITS.photos);
+    if (photos.length) next.photos = photos;
+    else delete next.photos;
   }
   return next;
 }
@@ -377,7 +492,18 @@ const isShortText = (value: unknown): value is string => typeof value === 'strin
 export function parseTask(raw: unknown): Task | null {
   if (!isObject(raw)) return null;
   const { id, name, icon, every, unit, notes = '', link = '', history = [], dueDate, starterId, createdAt, updatedAt } = raw;
-  const { anchorDate, supply, spares, itemId } = raw;
+  const { anchorDate, supply, spares, itemId, area, steps, stepsDone } = raw;
+  if (area !== undefined && !isShortText(area)) return null;
+  const parsedSteps: Step[] = [];
+  if (steps !== undefined) {
+    if (!Array.isArray(steps) || steps.length > LIMITS.steps) return null;
+    for (const step of steps) {
+      if (!isObject(step) || !isId(step.id) || !isShortText(step.text) || !step.text.trim()) return null;
+      parsedSteps.push({ id: step.id, text: step.text });
+    }
+    if (new Set(parsedSteps.map((step) => step.id)).size !== parsedSteps.length) return null;
+  }
+  if (stepsDone !== undefined && !(Array.isArray(stepsDone) && stepsDone.every(isId))) return null;
   if (anchorDate !== undefined && !isDateString(anchorDate)) return null;
   if (supply !== undefined && !isShortText(supply)) return null;
   if (spares !== undefined && !isValidSpares(spares)) return null;
@@ -416,6 +542,13 @@ export function parseTask(raw: unknown): Task | null {
   if (typeof supply === 'string' && supply.trim()) task.supply = supply.trim();
   if (typeof spares === 'number') task.spares = spares;
   if (typeof itemId === 'string') task.itemId = itemId;
+  if (typeof area === 'string' && area.trim()) task.area = area.trim();
+  if (parsedSteps.length) {
+    task.steps = parsedSteps;
+    const ids = new Set(parsedSteps.map((step) => step.id));
+    const done = (stepsDone as string[] | undefined)?.filter((id) => ids.has(id)) ?? [];
+    if (done.length) task.stepsDone = done;
+  }
   return task;
 }
 
@@ -431,6 +564,15 @@ export function parseItem(raw: unknown): HomeItem | null {
   if (!isStamp(createdAt) || !isStamp(updatedAt)) return null;
   const item: HomeItem = { id, name: cleanName(name), icon, model, serial, link, notes, createdAt, updatedAt };
   if (typeof warrantyUntil === 'string') item.warrantyUntil = warrantyUntil;
+  if (raw.photos !== undefined) {
+    if (!Array.isArray(raw.photos) || raw.photos.length > LIMITS.photos) return null;
+    const photos: Photo[] = [];
+    for (const photo of raw.photos) {
+      if (!isObject(photo) || !isId(photo.id) || !isPhotoDataUrl(photo.dataUrl) || !isDateString(photo.date)) return null;
+      photos.push({ id: photo.id, dataUrl: photo.dataUrl, date: photo.date });
+    }
+    if (photos.length) item.photos = photos;
+  }
   return item;
 }
 
@@ -450,10 +592,10 @@ function parseProfile(raw: unknown): HomeProfile | null {
 /**
  * Returns a clean copy of a stored document or backup, or null if anything is invalid.
  * Older documents are upgraded: version 4 had no items, profile or new task fields, and
- * version 5 had no ZIP code or zone in the profile.
+ * version 5 had no ZIP code or zone in the profile, and version 6 had no areas, steps or photos.
  */
 export function parseData(raw: unknown): HomeData | null {
-  if (!isObject(raw) || raw.app !== APP_ID || ![4, 5, DATA_VERSION].includes(raw.version as number) || !Array.isArray(raw.tasks)) return null;
+  if (!isObject(raw) || raw.app !== APP_ID || ![4, 5, 6, DATA_VERSION].includes(raw.version as number) || !Array.isArray(raw.tasks)) return null;
   if (raw.tasks.length > LIMITS.tasks) return null;
   const tasks: Task[] = [];
   for (const item of raw.tasks) {

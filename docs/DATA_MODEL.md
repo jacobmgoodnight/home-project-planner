@@ -1,4 +1,4 @@
-# Data model — version 6
+# Data model — version 7
 
 The app stores one document in IndexedDB:
 
@@ -13,7 +13,7 @@ The same document, plus an `exportedAt` timestamp, is what **Back up to a file**
 ```ts
 interface HomeData {
   app: 'home-project-planner'; // identifies files written by this app
-  version: 6;                  // 4 and 5 are upgraded on load; 1–3 were the original app's formats
+  version: 7;                  // 4–6 are upgraded on load; 1–3 were the original app's formats
   tasks: Task[];
   items: HomeItem[];
   profile?: HomeProfile;
@@ -33,6 +33,9 @@ interface Task {
   supply?: string;       // what to buy, up to 200 characters
   spares?: number;       // 0–999 on hand; undefined = not tracked
   itemId?: string;       // linked HomeItem
+  area?: string;         // e.g. "Kitchen & laundry"; default: the suggestion's group, else "Other"
+  steps?: Step[];        // checklist, up to 40 { id, text } (text up to 200 characters)
+  stepsDone?: string[];  // step IDs ticked this round; cleared by a completion at least as recent as the last
   starterId?: string;    // which built-in suggestion it came from
   createdAt: string;     // ISO timestamp
   updatedAt: string;     // ISO timestamp
@@ -54,6 +57,7 @@ interface HomeItem {
   warrantyUntil?: string;  // YYYY-MM-DD
   link: string;            // manual or product page
   notes: string;           // e.g. paint color codes
+  photos?: Photo[];        // up to 6: { id, dataUrl: data:image/jpeg|png|webp;base64,… (≤ 900,000 characters), date }
   createdAt: string;
   updatedAt: string;
 }
@@ -85,9 +89,15 @@ Completing a task with tracked `spares` uses up one (never below 0).
 
 `shopping.ts#shoppingList` lists tasks that have a `supply`, have no spares on hand (0 or untracked), and are due within 21 days.
 
+## History edits and year review
+
+`updateCompletion` corrects a logged completion's date, note or cost; the schedule always follows from the history, so a corrected date moves the next due date.
+
+`review.ts#yearReview` counts a year's completions, distinct jobs, spending and completions of jobs with a supply. A completion is *on time* when it is no more than 7 days after the date it was due, judged from the completion before it (or from the fixed schedule). A job's first completion isn't judged.
+
 ## Validation
 
-`model.ts#parseData` checks every field and limit above, plus unique task, item and completion IDs. A task linked to an item that doesn't exist loses the link instead of failing. Unknown fields are dropped. A file with any invalid task is rejected as a whole, so a damaged backup can't partly replace good data. Version 4 documents are upgraded (no items or profile), as are version 5 documents (no ZIP or zone). A file whose version is newer than 6 gets a "made by a newer version" message.
+`model.ts#parseData` checks every field and limit above, plus unique task, item and completion IDs. A task linked to an item that doesn't exist loses the link instead of failing. Unknown fields are dropped. A file with any invalid task is rejected as a whole, so a damaged backup can't partly replace good data. Version 4 documents are upgraded (no items or profile), as are version 5 (no ZIP or zone) and version 6 (no areas, steps or photos). A file whose version is newer than 7 gets a "made by a newer version" message.
 
 ## Calendar export
 
@@ -111,6 +121,9 @@ Per-device preferences in `localStorage` (not task data, not in backups):
 | `calendar-reminder` | chosen alert time |
 | `calendar-order-reminders` | `'1'` / `'0'` |
 | `calendar-exports` | per task: the exported series `{ start, every, unit }`, used to spot jobs whose next due date no longer matches the calendar |
+| `last-backup` / `backup-snoozed-until` | when this device last made a backup, and the *Later* snooze |
+| `seasonal-dismissed` | seasonal checklist cards dismissed, as `<starter id>:<year>` |
+| `group-by` | `'due'` or `'area'` for the home list |
 | `calendar-drift-dismissed` | the dismissed "moved" banner, so it only returns when something else moves |
 
 ## Hardiness zones

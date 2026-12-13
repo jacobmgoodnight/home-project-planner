@@ -4,7 +4,7 @@ import { formatDate, isDateString } from '../lib/dates.ts';
 import { DEFAULT_ICON, LIMITS, UNITS, cleanName, normalizeLink } from '../lib/model.ts';
 import type { HomeItem, LastDone, Task, Unit } from '../lib/model.ts';
 import { addInterval, frequencyLabel, nextDueDate, untilLabel } from '../lib/schedule.ts';
-import { ICONS, STARTERS } from '../lib/starters.ts';
+import { AREAS, ICONS, STARTERS, taskArea } from '../lib/starters.ts';
 import { LastDonePicker, NOT_SURE, toLastDone } from './LastDonePicker.tsx';
 import type { LastDoneChoice } from './LastDonePicker.tsx';
 import { Sheet } from './Sheet.tsx';
@@ -26,6 +26,10 @@ export interface TaskFormValues {
   spares: number | null;
   /** '' = not linked. */
   itemId: string;
+  /** '' = default for the job. */
+  area: string;
+  /** One checklist step per entry. */
+  steps: string[];
 }
 
 interface TaskFormProps {
@@ -71,6 +75,9 @@ export function TaskForm({ task, items, today, onCancel, onSubmit }: TaskFormPro
   const [supply, setSupply] = useState(task?.supply ?? '');
   const [spares, setSpares] = useState(task?.spares === undefined ? '' : String(task.spares));
   const [itemId, setItemId] = useState(task?.itemId ?? '');
+  const [area, setArea] = useState(task ? (task.area ?? '') : '');
+  const [steps, setSteps] = useState((task?.steps ?? []).map((step) => step.text).join('\n'));
+  const areaListId = useId();
   const [customized, setCustomized] = useState(editing);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -131,6 +138,8 @@ export function TaskForm({ task, items, today, onCancel, onSubmit }: TaskFormPro
       supply: supply.trim(),
       spares: sparesNumber,
       itemId,
+      area: area.trim(),
+      steps: steps.split('\n'),
     });
   }
 
@@ -315,6 +324,34 @@ export function TaskForm({ task, items, today, onCancel, onSubmit }: TaskFormPro
           ) : (
             <p className="field-hint">You’ll get an “order ahead” reminder 3 weeks before it’s due when you have no spares.</p>
           )}
+        </div>
+
+        <div className="field">
+          <label htmlFor={`${formId}-area`} className="field-label">Area <span className="optional">optional</span></label>
+          <input
+            id={`${formId}-area`}
+            className="input"
+            list={areaListId}
+            maxLength={LIMITS.short}
+            value={area}
+            placeholder={task ? taskArea({ starterId: task.starterId }) : 'e.g. Kitchen & laundry'}
+            onChange={(event) => setArea(event.target.value)}
+          />
+          <datalist id={areaListId}>
+            {AREAS.map((option) => <option key={option} value={option} />)}
+          </datalist>
+        </div>
+
+        <div className="field">
+          <label htmlFor={`${formId}-steps`} className="field-label">Checklist <span className="optional">optional, one step per line</span></label>
+          <textarea
+            id={`${formId}-steps`}
+            className="input textarea"
+            rows={3}
+            value={steps}
+            placeholder={'Shut off the water\nSwap the cartridge\nRun the tap for 5 minutes'}
+            onChange={(event) => setSteps(event.target.value)}
+          />
         </div>
 
         {items.length ? (

@@ -125,7 +125,15 @@ export function StarterPicker({ existing, profile: savedProfile, today, onAdd }:
       chosen.map((starter) => {
         const choice = selected[starter.id];
         return createTask(
-          { name: starter.name, icon: starter.icon, every: choice.every, unit: choice.unit, starterId: starter.id, anchorDate: firstDate(starter) },
+          {
+            name: starter.name,
+            icon: starter.icon,
+            every: choice.every,
+            unit: choice.unit,
+            starterId: starter.id,
+            anchorDate: firstDate(starter),
+            steps: starter.steps ? [...starter.steps] : undefined,
+          },
           starter.season ? { kind: 'unknown' } : (toLastDone(choice.lastDone, today) ?? { kind: 'unknown' }),
           today,
           now,

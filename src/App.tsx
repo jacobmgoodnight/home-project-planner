@@ -4,13 +4,15 @@ import { MAX_BACKUP_BYTES, backupFileName, backupJson, parseDataFileText } from 
 import { formatDate, formatLongDate } from './lib/dates.ts';
 import { calendarFile, calendarFileName, driftedTasks, exportRecord, parseExportRecords } from './lib/calendar.ts';
 import type { ExportRecord, ReminderTime } from './lib/calendar.ts';
-import { findStarter, seasonMonthDay } from './lib/starters.ts';
-import { addSpares, completeTask, createItem, createTask, emptyData, removeCompletion, setDueDate, sortedHistory, updateItem, updateTask } from './lib/model.ts';
+import { findStarter, seasonMonthDay, seasonalFirstDate, seasonalSuggestion, taskArea } from './lib/starters.ts';
+import { addSpares, completeTask, createItem, createTask, emptyData, removeCompletion, setDueDate, sortedHistory, toggleStep, updateCompletion, updateItem, updateTask } from './lib/model.ts';
+import { SNOOZE_DAYS, shouldNudgeBackup } from './lib/backup-reminder.ts';
+import { addDays } from './lib/dates.ts';
 import type { CompletionDetails, HomeData, HomeProfile, ItemDraft, Task } from './lib/model.ts';
 import { shoppingList } from './lib/shopping.ts';
 import { createSaver } from './lib/saver.ts';
 import type { SaveStatus } from './lib/saver.ts';
-import { dueLabel, groupTasks, nextMonthDay, untilLabel, viewTask } from './lib/schedule.ts';
+import { agoLabel, dueLabel, groupTasks, nextMonthDay, untilLabel, viewTask } from './lib/schedule.ts';
 import type { TaskView } from './lib/schedule.ts';
 import { isIosBrowser, useInstallPrompt, useToday } from './hooks.ts';
 import { downloadFile, loadData, readPref, saveData, writePref } from './storage.ts';
@@ -18,7 +20,9 @@ import { CalendarSheet } from './components/CalendarSheet.tsx';
 import { CostsSheet } from './components/CostsSheet.tsx';
 import { HomeInfoList, ItemForm } from './components/HomeInfo.tsx';
 import { OrderAhead } from './components/OrderAhead.tsx';
-import { CalendarIcon, CloseIcon, MoreIcon, PlusIcon, SparkIcon } from './components/Icons.tsx';
+import { CalendarIcon, CloseIcon, DownloadIcon, MoreIcon, PlusIcon, SearchIcon, SparkIcon } from './components/Icons.tsx';
+import { YearSheet } from './components/YearSheet.tsx';
+import { useUpdateReady } from './updates.ts';
 import { MenuSheet } from './components/MenuSheet.tsx';
 import { Sheet } from './components/Sheet.tsx';
 import { StarterPicker } from './components/StarterPicker.tsx';
@@ -41,6 +45,7 @@ type SheetState =
   | { kind: 'items' }
   | { kind: 'item'; id?: string; name?: string; icon?: string }
   | { kind: 'costs' }
+  | { kind: 'year' }
   | { kind: 'restore'; data: HomeData }
   | null;
 
@@ -64,6 +69,20 @@ export default function App() {
   /** What was last added to this device's calendar, per job (a device convenience, not task data). */
   const [calendarRecords, setCalendarRecords] = useState<Record<string, ExportRecord>>(() => parseExportRecords(readPref('calendar-exports')));
   const [driftDismissed, setDriftDismissed] = useState(() => readPref('calendar-drift-dismissed') ?? '');
+  const [lastBackup, setLastBackup] = useState(() => readPref('last-backup'));
+  const [backupSnoozedUntil, setBackupSnoozedUntil] = useState(() => readPref('backup-snoozed-until'));
+  const [seasonalDismissed, setSeasonalDismissed] = useState<string[]>(() => {
+    try {
+      const value: unknown = JSON.parse(readPref('seasonal-dismissed') ?? '[]');
+      return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  /** null = search closed. */
+  const [query, setQuery] = useState<string | null>(null);
+  const [groupBy, setGroupBy] = useState<'due' | 'area'>(() => (readPref('group-by') === 'area' ? 'area' : 'due'));
+  const updateReady = useUpdateReady();
   const install = useInstallPrompt();
   const fileInput = useRef<HTMLInputElement>(null);
   /** False when the browser blocks storage (e.g. some private modes): the app still works, unsaved. */
@@ -114,6 +133,29 @@ export default function App() {
   const groups = useMemo(() => groupTasks(data.tasks, today), [data.tasks, today]);
   const toBuy = useMemo(() => shoppingList(data.tasks, today), [data.tasks, today]);
   const drifted = useMemo(() => driftedTasks(data.tasks, calendarRecords, today), [data.tasks, calendarRecords, today]);
+  const backupDue = shouldNudgeBackup(data.tasks, { last: lastBackup, snoozedUntil: backupSnoozedUntil }, today);
+  const seasonal = useMemo(() => seasonalSuggestion(data.tasks, today, seasonalDismissed), [data.tasks, today, seasonalDismissed]);
+  const searching = query !== null && query.trim() !== '';
+  const results = useMemo(() => {
+    if (!searching) return [];
+    const words = query!.toLowerCase().split(/\s+/).filter(Boolean);
+    return [...groups.now, ...groups.soon, ...groups.later].filter(({ task }) => {
+      const item = data.items.find((i) => i.id === task.itemId);
+      const haystack = [task.name, task.notes, task.supply, taskArea(task), item?.name, item?.model, ...(task.steps ?? []).map((step) => step.text)]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return words.every((word) => haystack.includes(word));
+    });
+  }, [searching, query, groups, data.items]);
+  const areaGroups = useMemo(() => {
+    const map = new Map<string, TaskView[]>();
+    for (const view of [...groups.now, ...groups.soon, ...groups.later]) {
+      const area = taskArea(view.task);
+      map.set(area, [...(map.get(area) ?? []), view]);
+    }
+    return [...map.entries()].sort(([a], [b]) => (a === 'Other' ? 1 : b === 'Other' ? -1 : a.localeCompare(b)));
+  }, [groups]);
   const driftKey = drifted.map((task) => `${task.id}:${viewTask(task, today).due}`).sort().join(',');
   const dueCount = groups.now.length;
   const overdueCount = groups.now.filter((view) => view.days < 0).length;
@@ -155,6 +197,38 @@ export default function App() {
     },
     [saver],
   );
+
+  function openTask(id: string) {
+    setSheet({ kind: 'task', id });
+  }
+
+  function addSeasonal(starterId: string, date: string) {
+    const starter = findStarter(starterId);
+    if (!starter) return;
+    const task = createTask(
+      { name: starter.name, icon: starter.icon, every: starter.every, unit: starter.unit, starterId: starter.id, anchorDate: seasonalFirstDate(date, today), steps: [...(starter.steps ?? [])] },
+      { kind: 'unknown' },
+      today,
+    );
+    addTasks([task], `Added “${starter.name}” · due ${formatDate(task.anchorDate ?? today, today)}`);
+  }
+
+  function snoozeBackup() {
+    const until = addDays(today, SNOOZE_DAYS);
+    writePref('backup-snoozed-until', until);
+    setBackupSnoozedUntil(until);
+  }
+
+  function dismissSeasonal(key: string) {
+    const next = [...seasonalDismissed, key].slice(-20);
+    writePref('seasonal-dismissed', JSON.stringify(next));
+    setSeasonalDismissed(next);
+  }
+
+  function changeGroupBy(value: 'due' | 'area') {
+    writePref('group-by', value);
+    setGroupBy(value);
+  }
 
   function changeTask(id: string, change: (task: Task) => Task, message?: (task: Task) => string) {
     const current = dataRef.current;
@@ -287,6 +361,8 @@ export default function App() {
       return;
     }
     downloadFile(backupFileName(today), backupJson(current));
+    writePref('last-backup', today);
+    setLastBackup(today);
     notify('Backup saved to your downloads');
     setSheet(null);
   }
@@ -397,6 +473,17 @@ export default function App() {
             {subline ? <p className="subline">{subline}</p> : null}
           </div>
           <div className="header-actions">
+            {data.tasks.length > 4 ? (
+              <button
+                type="button"
+                className="icon-button raised"
+                aria-label="Search"
+                aria-expanded={query !== null}
+                onClick={() => setQuery((current) => (current === null ? '' : null))}
+              >
+                <SearchIcon />
+              </button>
+            ) : null}
             {hasTasks ? (
               <button type="button" className="icon-button raised" aria-label="Add a task" onClick={() => setSheet({ kind: 'add' })}>
                 <PlusIcon />
@@ -407,6 +494,14 @@ export default function App() {
             </button>
           </div>
         </header>
+
+        {updateReady ? (
+          <div className="banner is-info" role="status">
+            <SparkIcon />
+            <span>A new version of the app is ready.</span>
+            <button type="button" className="button small primary" onClick={() => window.location.reload()}>Reload</button>
+          </div>
+        ) : null}
 
         {storageBlocked ? (
           <div className="banner is-error" role="alert">
@@ -423,37 +518,113 @@ export default function App() {
 
         {hasTasks ? (
           <main>
-            {drifted.length && driftKey !== driftDismissed ? (
-              <div className="banner is-info calendar-banner">
-                <CalendarIcon />
-                <span>
-                  {drifted.length === 1 ? `“${drifted[0].name}” moved` : `${drifted.length} jobs moved`} since you added {drifted.length === 1 ? 'it' : 'them'} to your calendar.
-                </span>
-                <button type="button" className="button small primary" onClick={() => setSheet({ kind: 'calendar', only: drifted.map((task) => task.id) })}>
-                  Update
-                </button>
-                <button
-                  type="button"
-                  className="icon-button subtle"
-                  aria-label="Dismiss"
-                  onClick={() => {
-                    setDriftDismissed(driftKey);
-                    writePref('calendar-drift-dismissed', driftKey);
+            {query !== null ? (
+              <div className="search-row">
+                <SearchIcon />
+                <input
+                  className="input search-input"
+                  type="search"
+                  autoFocus
+                  value={query}
+                  placeholder="Search jobs, supplies, areas…"
+                  aria-label="Search jobs"
+                  onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') setQuery(null);
                   }}
-                >
-                  <CloseIcon width={16} height={16} />
-                </button>
+                />
+                <button type="button" className="button small ghost" onClick={() => setQuery(null)}>Done</button>
               </div>
             ) : null}
-            <OrderAhead
-              entries={toBuy}
-              today={today}
-              onOpen={(id) => setSheet({ kind: 'task', id })}
-              onGotIt={(id) => changeSpares(id, 1, 'Marked as bought · 1 spare on hand')}
-            />
-            <TaskSection id="due-now" title="Due now" views={groups.now} today={today} onOpen={(id) => setSheet({ kind: 'task', id })} onDone={markDone} onUndoToday={undoToday} />
-            <TaskSection id="coming-up" title="Coming up" views={groups.soon} today={today} onOpen={(id) => setSheet({ kind: 'task', id })} onDone={markDone} onUndoToday={undoToday} />
-            <TaskSection id="later" title="Later" views={groups.later} today={today} onOpen={(id) => setSheet({ kind: 'task', id })} onDone={markDone} onUndoToday={undoToday} />
+            {searching ? (
+              results.length ? (
+                <TaskSection id="results" title="Results" views={results} today={today} onOpen={openTask} onDone={markDone} onUndoToday={undoToday} />
+              ) : (
+                <p className="muted empty-search">No jobs match “{query}”.</p>
+              )
+            ) : (
+              <>
+                {drifted.length && driftKey !== driftDismissed ? (
+                  <div className="banner is-info calendar-banner">
+                    <CalendarIcon />
+                    <span>
+                      {drifted.length === 1 ? `“${drifted[0].name}” moved` : `${drifted.length} jobs moved`} since you added {drifted.length === 1 ? 'it' : 'them'} to your calendar.
+                    </span>
+                    <button type="button" className="button small primary" onClick={() => setSheet({ kind: 'calendar', only: drifted.map((task) => task.id) })}>
+                      Update
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button subtle"
+                      aria-label="Dismiss"
+                      onClick={() => {
+                        setDriftDismissed(driftKey);
+                        writePref('calendar-drift-dismissed', driftKey);
+                      }}
+                    >
+                      <CloseIcon width={16} height={16} />
+                    </button>
+                  </div>
+                ) : null}
+                {seasonal ? (
+                  <div className="seasonal-card">
+                    <span className="task-icon" aria-hidden="true">{seasonal.starter.icon}</span>
+                    <span className="seasonal-text">
+                      <span className="task-name">{seasonal.starter.name} checklist</span>
+                      <span className="task-meta">
+                        {seasonal.starter.steps?.length} quick checks · around {formatDate(seasonal.date, today)}
+                      </span>
+                    </span>
+                    <span className="seasonal-actions">
+                      <button type="button" className="button small primary" onClick={() => addSeasonal(seasonal.starter.id, seasonal.date)}>Add</button>
+                      <button
+                        type="button"
+                        className="icon-button subtle"
+                        aria-label={`Not this year: ${seasonal.starter.name}`}
+                        onClick={() => dismissSeasonal(`${seasonal.starter.id}:${today.slice(0, 4)}`)}
+                      >
+                        <CloseIcon width={16} height={16} />
+                      </button>
+                    </span>
+                  </div>
+                ) : null}
+                {backupDue ? (
+                  <div className="banner is-info backup-banner">
+                    <DownloadIcon />
+                    <span>
+                      Back up your {plural(data.tasks.length, 'job', 'jobs')}? {lastBackup ? `Last backup ${agoLabel(lastBackup, today)}.` : 'They’re only on this phone.'}
+                    </span>
+                    <span className="banner-actions">
+                      <button type="button" className="button small ghost" onClick={snoozeBackup}>Later</button>
+                      <button type="button" className="button small primary" onClick={backup}>Back up</button>
+                    </span>
+                  </div>
+                ) : null}
+                <OrderAhead
+                  entries={toBuy}
+                  today={today}
+                  onOpen={(id) => setSheet({ kind: 'task', id })}
+                  onGotIt={(id) => changeSpares(id, 1, 'Marked as bought · 1 spare on hand')}
+                />
+                {data.tasks.length > 3 ? (
+                  <div className="view-toggle" role="group" aria-label="Group jobs">
+                    <button type="button" className="chip small" aria-pressed={groupBy === 'due'} onClick={() => changeGroupBy('due')}>By date</button>
+                    <button type="button" className="chip small" aria-pressed={groupBy === 'area'} onClick={() => changeGroupBy('area')}>By area</button>
+                  </div>
+                ) : null}
+                {groupBy === 'area' ? (
+                  areaGroups.map(([area, views], index) => (
+                    <TaskSection key={area} id={`area-${index}`} title={area} views={views} today={today} onOpen={openTask} onDone={markDone} onUndoToday={undoToday} />
+                  ))
+                ) : (
+                  <>
+                    <TaskSection id="due-now" title="Due now" views={groups.now} today={today} onOpen={openTask} onDone={markDone} onUndoToday={undoToday} />
+                    <TaskSection id="coming-up" title="Coming up" views={groups.soon} today={today} onOpen={openTask} onDone={markDone} onUndoToday={undoToday} />
+                    <TaskSection id="later" title="Later" views={groups.later} today={today} onOpen={openTask} onDone={markDone} onUndoToday={undoToday} />
+                  </>
+                )}
+              </>
+            )}
             <div className="list-actions">
               <button type="button" className="button secondary" onClick={() => setSheet({ kind: 'add' })}>
                 <PlusIcon /> Add a task
@@ -503,6 +674,9 @@ export default function App() {
             onReschedule={(date) => reschedule(sheetTask.id, date)}
             onUndoToday={() => undoToday(sheetTask.id)}
             onRemoveEntry={(entryId) => changeTask(sheetTask.id, (task) => removeCompletion(task, entryId), () => 'Removed from history')}
+            onEditEntry={(entryId, changes) => changeTask(sheetTask.id, (task) => updateCompletion(task, entryId, changes), () => 'History updated')}
+            onToggleStep={(stepId) => changeTask(sheetTask.id, (task) => toggleStep(task, stepId))}
+            onOpenItem={() => sheetTask.itemId && setSheet({ kind: 'item', id: sheetTask.itemId })}
             onEdit={() => setSheet({ kind: 'edit', id: sheetTask.id })}
             onAddToCalendar={() => exportCalendar([sheetTask])}
             onDelete={() => deleteTask(sheetTask.id)}
@@ -541,6 +715,8 @@ export default function App() {
             onCalendar={() => setSheet({ kind: 'calendar' })}
             onHomeInfo={() => setSheet({ kind: 'items' })}
             onCosts={() => setSheet({ kind: 'costs' })}
+            onYear={() => setSheet({ kind: 'year' })}
+            lastBackup={lastBackup ? agoLabel(lastBackup, today) : undefined}
             onInstall={
               install
                 ? () => {
@@ -590,6 +766,10 @@ export default function App() {
         ) : null}
 
         {sheet?.kind === 'costs' ? <CostsSheet tasks={data.tasks} today={today} onClose={() => setSheet(null)} /> : null}
+
+        {sheet?.kind === 'year' ? (
+          <YearSheet tasks={data.tasks} today={today} onClose={() => setSheet(null)} onCosts={() => setSheet({ kind: 'costs' })} />
+        ) : null}
 
         {sheet?.kind === 'restore' ? (
           <Sheet
